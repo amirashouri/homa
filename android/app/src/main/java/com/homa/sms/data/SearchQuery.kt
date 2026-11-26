@@ -12,10 +12,15 @@ object SearchQuery {
     fun likePattern(raw: String): String {
         val query = raw.trim()
         if (query.isEmpty()) return "%"
-        val escaped = query
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-        return "%$escaped%"
+        return "%${escape(query)}%"
     }
+
+    /** Null for a blank query so callers can skip LIKE/EXISTS work entirely. */
+    fun likePatternOrNull(raw: String): String? =
+        raw.trim().takeIf { it.isNotEmpty() }?.let { "%${escape(it)}%" }
+
+    private fun escape(query: String): String = query
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
 }

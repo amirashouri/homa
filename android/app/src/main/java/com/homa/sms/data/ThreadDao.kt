@@ -12,6 +12,9 @@ interface ThreadDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(thread: ThreadEntity): Long
 
+    @Query("SELECT * FROM threads")
+    suspend fun allThreads(): List<ThreadEntity>
+
     @Query("UPDATE threads SET address = :address WHERE threadId = :threadId")
     suspend fun updateAddress(threadId: Long, address: String)
 

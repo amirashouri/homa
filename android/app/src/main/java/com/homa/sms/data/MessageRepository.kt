@@ -26,7 +26,7 @@ class MessageRepository(private val context: Context) {
     ): PagingSource<Int, ConversationRow> = dao.pagingConversations(
         isSpam = isSpam,
         archived = if (archived) 1 else 0,
-        query = SearchQuery.likePattern(query),
+        query = SearchQuery.likePatternOrNull(query),
     )
 
     fun observeUnreadCount(isSpam: Boolean): Flow<Int> = dao.observeUnreadCount(isSpam)

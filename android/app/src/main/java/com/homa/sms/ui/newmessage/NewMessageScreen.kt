@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -156,9 +157,13 @@ fun NewMessageScreen(
                 ),
             )
 
-            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
                 if (typedNumber != null) {
-                    item {
+                    item(contentType = "typed-number") {
                         ListItem(
                             leadingContent = {
                                 Icon(Icons.Default.Add, contentDescription = null)
@@ -176,8 +181,16 @@ fun NewMessageScreen(
                         }
                     }
                 }
-                items(results, key = { it.number }) { contact ->
-                    ContactRow(contact = contact, onClick = { viewModel.addContact(contact) })
+                items(
+                    items = results,
+                    key = { it.number },
+                    contentType = { "contact" },
+                ) { contact ->
+                    ContactRow(
+                        contact = contact,
+                        loadPhoto = !listState.isScrollInProgress,
+                        onClick = { viewModel.addContact(contact) },
+                    )
                 }
                 if (results.isEmpty() && typedNumber == null) {
                     item {
@@ -217,10 +230,19 @@ fun NewMessageScreen(
 }
 
 @Composable
-private fun ContactRow(contact: ContactEntry, onClick: () -> Unit) {
+private fun ContactRow(
+    contact: ContactEntry,
+    loadPhoto: Boolean,
+    onClick: () -> Unit,
+) {
     ListItem(
         leadingContent = {
-            ContactAvatar(address = contact.number, label = contact.name, size = 40.dp)
+            ContactAvatar(
+                address = contact.number,
+                label = contact.name,
+                size = 40.dp,
+                loadPhoto = loadPhoto,
+            )
         },
         modifier = Modifier.clickable(onClick = onClick),
     ) {

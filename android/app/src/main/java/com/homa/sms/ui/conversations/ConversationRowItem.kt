@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,19 +25,18 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +46,9 @@ import com.homa.sms.R
 import com.homa.sms.ui.common.ContactAvatar
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.util.ContactUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One conversation in any list: inbox, spam or archive.
@@ -60,6 +63,7 @@ fun ConversationRowItem(
     conversation: Conversation,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    loadDetails: Boolean = true,
     selected: Boolean = false,
     selectionMode: Boolean = false,
     onArchive: (() -> Unit)? = null,
@@ -74,7 +78,18 @@ fun ConversationRowItem(
     onToggleMute: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val label = ContactUtils.displayName(context, conversation.address) ?: conversation.address
+    val label by produceState(
+        initialValue = ContactUtils.cachedDisplayName(conversation.address)
+            ?: conversation.address,
+        conversation.address,
+        loadDetails,
+    ) {
+        if (!loadDetails) return@produceState
+        val name = withContext(Dispatchers.IO) {
+            ContactUtils.displayName(context, conversation.address)
+        }
+        if (name != null) value = name
+    }
     val scope = rememberCoroutineScope()
     val archiveAction = onArchive ?: onUnarchive
 
@@ -92,128 +107,142 @@ fun ConversationRowItem(
             scope.launch { dismissState.reset() }
         },
         backgroundContent = {
-            val start = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (start) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.errorContainer
+            val direction = dismissState.dismissDirection
+            if (direction != SwipeToDismissBoxValue.Settled) {
+                val start = direction == SwipeToDismissBoxValue.StartToEnd
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (start) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.errorContainer
+                        )
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = if (start) Alignment.CenterStart else Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        if (start) {
+                            if (onUnarchive != null) Icons.Default.Unarchive else Icons.Default.Archive
+                        } else {
+                            Icons.Default.Delete
+                        },
+                        contentDescription = null,
+                        tint = if (start) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        },
                     )
-                    .padding(horizontal = 20.dp),
-                contentAlignment = if (start) Alignment.CenterStart else Alignment.CenterEnd,
-            ) {
-                Icon(
-                    if (start) {
-                        if (onUnarchive != null) Icons.Default.Unarchive else Icons.Default.Archive
-                    } else {
-                        Icons.Default.Delete
-                    },
-                    contentDescription = null,
-                    tint = if (start) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    },
-                )
+                }
             }
         },
     ) {
-        ListItem(
-            supportingContent = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surface
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selectionMode) {
+                SelectionIndicator(selected = selected)
+            } else {
+                ContactAvatar(
+                    address = conversation.address,
+                    label = label,
+                    loadPhoto = loadDetails,
+                )
+            }
+
+            Spacer(Modifier.width(16.dp))
+
+            Column(Modifier.weight(1f)) {
+                Text(
+                    label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (conversation.unread) FontWeight.Bold else FontWeight.Normal,
+                )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     conversation.snippet,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (conversation.unread) FontWeight.Medium else FontWeight.Normal,
                 )
-            },
-            leadingContent = {
-                if (selectionMode) {
-                    SelectionIndicator(selected = selected)
-                } else {
-                    ContactAvatar(address = conversation.address, label = label)
-                }
-            },
-            trailingContent = {
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    Formatters.listDate(conversation.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            Formatters.listDate(conversation.timestamp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (conversation.pinned) {
+                        Icon(
+                            Icons.Default.PushPin,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (conversation.pinned) {
-                                Icon(
-                                    Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
-                            if (conversation.muted) {
-                                Icon(
-                                    Icons.Default.NotificationsOff,
-                                    contentDescription = stringResource(R.string.muted),
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
-                            if (conversation.unread) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                            }
-                        }
+                        Spacer(Modifier.width(4.dp))
                     }
-                    if (onNotSpam != null || onBlock != null || onMarkRead != null ||
-                        onMarkUnread != null || onTogglePin != null || onToggleMute != null
-                    ) {
-                        ConversationActionsMenu(
-                            conversation = conversation,
-                            onMarkRead = onMarkRead,
-                            onMarkUnread = onMarkUnread,
-                            onTogglePin = onTogglePin,
-                            onToggleMute = onToggleMute,
-                            onNotSpam = onNotSpam,
-                            onBlock = onBlock,
+                    if (conversation.muted) {
+                        Icon(
+                            Icons.Default.NotificationsOff,
+                            contentDescription = stringResource(R.string.muted),
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (conversation.unread) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
                         )
                     }
-                    if (onUnarchiveButton != null) {
-                        IconButton(onClick = onUnarchiveButton) {
-                            Icon(
-                                Icons.Default.Unarchive,
-                                contentDescription = stringResource(R.string.unarchive),
-                            )
-                        }
-                    }
                 }
-            },
-            colors = ListItemDefaults.colors(
-                containerColor = if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    Color.Transparent
+            }
+
+            if (onNotSpam != null || onBlock != null || onMarkRead != null ||
+                onMarkUnread != null || onTogglePin != null || onToggleMute != null
+            ) {
+                ConversationActionsMenu(
+                    conversation = conversation,
+                    onMarkRead = onMarkRead,
+                    onMarkUnread = onMarkUnread,
+                    onTogglePin = onTogglePin,
+                    onToggleMute = onToggleMute,
+                    onNotSpam = onNotSpam,
+                    onBlock = onBlock,
+                )
+            }
+            if (onUnarchiveButton != null) {
+                IconButton(onClick = onUnarchiveButton) {
+                    Icon(
+                        Icons.Default.Unarchive,
+                        contentDescription = stringResource(R.string.unarchive),
+                    )
                 }
-            ),
-            modifier = Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
-        ) {
-            Text(
-                label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (conversation.unread) FontWeight.Bold else FontWeight.Normal,
-            )
+            }
         }
     }
 }

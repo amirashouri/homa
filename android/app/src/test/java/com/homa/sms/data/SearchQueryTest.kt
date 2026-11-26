@@ -1,6 +1,7 @@
 package com.homa.sms.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SearchQueryTest {
@@ -9,6 +10,13 @@ class SearchQueryTest {
     fun `empty query matches everything`() {
         assertEquals("%", SearchQuery.likePattern(""))
         assertEquals("%", SearchQuery.likePattern("   "))
+    }
+
+    @Test
+    fun `blank query returns null for conversation paging`() {
+        assertNull(SearchQuery.likePatternOrNull(""))
+        assertNull(SearchQuery.likePatternOrNull("   "))
+        assertEquals("%banana%", SearchQuery.likePatternOrNull(" banana "))
     }
 
     @Test

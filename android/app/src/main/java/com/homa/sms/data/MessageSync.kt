@@ -1,11 +1,15 @@
 package com.homa.sms.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Telephony
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +34,7 @@ object MessageSync {
 
     private const val TAG = "MessageSync"
     private const val DEBOUNCE_MS = 400L
+    private const val REQUEST_COOLDOWN_MS = 1_500L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -39,6 +44,10 @@ object MessageSync {
 
     @Volatile
     private var scheduled: Job? = null
+
+    @Volatile
+    private var requestJob: Job? = null
+    private var lastRequestAt = 0L
 
     /** Registers the provider observer and runs the first import. Idempotent. */
     fun start(context: Context) {
@@ -58,13 +67,34 @@ object MessageSync {
         } catch (t: Throwable) {
             Log.w(TAG, "Could not observe the SMS provider", t)
         }
-        requestSync(app)
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestSync(app)
+        }
     }
 
-    /** Requests an immediate sync; callers do not wait for it. */
+    /**
+     * Requests a sync if one is not already running. Startup, permission
+     * grants, and screen creation can all ask for the same first import; they
+     * must not queue several full reconciliations back-to-back.
+     */
     fun requestSync(context: Context) {
         val app = context.applicationContext
-        scope.launch { sync(app) }
+        synchronized(this) {
+            val now = SystemClock.elapsedRealtime()
+            if (requestJob?.isActive == true || now - lastRequestAt < REQUEST_COOLDOWN_MS) {
+                return
+            }
+            lastRequestAt = now
+            requestJob = scope.launch {
+                try {
+                    sync(app)
+                } finally {
+                    synchronized(this@MessageSync) { requestJob = null }
+                }
+            }
+        }
     }
 
     /** Suspending sync used by ViewModels that want to await completion. */
@@ -95,6 +125,17 @@ object MessageSync {
         val threadDao = db.threadDao()
 
         db.withTransaction {
+            // Load the local mirror once. The previous implementation did two
+            // queries per provider row, which made a 9k-message import spend
+            // most of its time in SQLite round-trips.
+            val localMessages = dao.allMessages()
+            val byProviderId = HashMap<Long, MessageEntity>(localMessages.size)
+            val byFingerprint = HashMap<String, MessageEntity>(localMessages.size)
+            localMessages.forEach { message ->
+                message.providerId?.let { byProviderId[it] = message }
+                message.fingerprint?.let { byFingerprint[it] = message }
+            }
+
             val seenProviderIds = HashSet<Long>(rows.size)
             val latestThreadAddress = HashMap<Long, Pair<Long, String>>(rows.size)
             val newIncomingThreads = HashSet<Long>()
@@ -104,26 +145,30 @@ object MessageSync {
                 val incoming = row.type == Telephony.Sms.MESSAGE_TYPE_INBOX
                 val status = statusFor(row.type)
                 val fingerprint = MessageFingerprint.of(row.address, row.body, row.date, incoming)
-                val existing = dao.findByProviderId(row.id) ?: dao.findByFingerprint(fingerprint)
+                val existing = byProviderId[row.id] ?: byFingerprint[fingerprint]
 
                 if (existing == null) {
                     if (incoming && row.threadId > 0) newIncomingThreads += row.threadId
-                    dao.insert(
-                        MessageEntity(
-                            threadId = row.threadId,
-                            address = row.address,
-                            body = row.body,
-                            timestamp = row.date,
-                            isSpam = false,
-                            incoming = incoming,
-                            read = row.read,
-                            providerId = row.id,
-                            status = status,
-                            subscriptionId = row.subscriptionId,
-                            errorCode = row.errorCode,
-                            fingerprint = fingerprint,
-                        )
+                    val entity = MessageEntity(
+                        threadId = row.threadId,
+                        address = row.address,
+                        body = row.body,
+                        timestamp = row.date,
+                        isSpam = false,
+                        incoming = incoming,
+                        read = row.read,
+                        providerId = row.id,
+                        status = status,
+                        subscriptionId = row.subscriptionId,
+                        errorCode = row.errorCode,
+                        fingerprint = fingerprint,
                     )
+                    val insertedId = dao.insert(entity)
+                    if (insertedId > 0) {
+                        val inserted = entity.copy(id = insertedId)
+                        byProviderId[row.id] = inserted
+                        byFingerprint[fingerprint] = inserted
+                    }
                 } else {
                     // The provider only records SENT; keep our delivery/failure state.
                     val preserveLocal = status == MessageStatus.SENT &&
@@ -135,20 +180,54 @@ object MessageSync {
                     } else {
                         row.errorCode
                     }
-                    dao.updateFromProvider(
-                        id = existing.id,
-                        providerId = row.id,
-                        threadId = row.threadId,
-                        address = row.address,
-                        body = row.body,
-                        timestamp = row.date,
-                        read = row.read,
-                        incoming = incoming,
-                        status = mergedStatus,
-                        subscriptionId = row.subscriptionId,
-                        errorCode = mergedError,
-                        fingerprint = fingerprint,
-                    )
+                    val changed = existing.providerId != row.id ||
+                        existing.threadId != row.threadId ||
+                        existing.address != row.address ||
+                        existing.body != row.body ||
+                        existing.timestamp != row.date ||
+                        existing.read != row.read ||
+                        existing.incoming != incoming ||
+                        existing.status != mergedStatus ||
+                        existing.subscriptionId != row.subscriptionId ||
+                        existing.errorCode != mergedError ||
+                        existing.fingerprint != fingerprint
+                    if (changed) {
+                        dao.updateFromProvider(
+                            id = existing.id,
+                            providerId = row.id,
+                            threadId = row.threadId,
+                            address = row.address,
+                            body = row.body,
+                            timestamp = row.date,
+                            read = row.read,
+                            incoming = incoming,
+                            status = mergedStatus,
+                            subscriptionId = row.subscriptionId,
+                            errorCode = mergedError,
+                            fingerprint = fingerprint,
+                        )
+                        existing.providerId?.let { oldId ->
+                            if (oldId != row.id) byProviderId.remove(oldId)
+                        }
+                        existing.fingerprint?.let { oldFingerprint ->
+                            if (oldFingerprint != fingerprint) byFingerprint.remove(oldFingerprint)
+                        }
+                        val updated = existing.copy(
+                            providerId = row.id,
+                            threadId = row.threadId,
+                            address = row.address,
+                            body = row.body,
+                            timestamp = row.date,
+                            read = row.read,
+                            incoming = incoming,
+                            status = mergedStatus,
+                            subscriptionId = row.subscriptionId,
+                            errorCode = mergedError,
+                            fingerprint = fingerprint,
+                        )
+                        byProviderId[row.id] = updated
+                        byFingerprint[fingerprint] = updated
+                    }
                 }
 
                 if (row.threadId > 0) {
@@ -159,14 +238,19 @@ object MessageSync {
                 }
             }
 
-            val staleProviderIds = dao.allProviderIds().filter { it !in seenProviderIds }
+            val staleProviderIds = byProviderId.keys.filter { it !in seenProviderIds }
             staleProviderIds.chunked(500).forEach { chunk ->
                 dao.deleteByProviderIds(chunk)
             }
 
+            val localThreads = threadDao.allThreads().associateBy { it.threadId }
             for ((threadId, latest) in latestThreadAddress) {
-                threadDao.insertIgnore(ThreadEntity(threadId = threadId, address = latest.second))
-                threadDao.updateAddress(threadId, latest.second)
+                val existing = localThreads[threadId]
+                if (existing == null) {
+                    threadDao.insertIgnore(ThreadEntity(threadId = threadId, address = latest.second))
+                } else if (existing.address != latest.second) {
+                    threadDao.updateAddress(threadId, latest.second)
+                }
             }
             // A newly arrived message un-archives its conversation (7.2.7).
             for (threadId in newIncomingThreads) {

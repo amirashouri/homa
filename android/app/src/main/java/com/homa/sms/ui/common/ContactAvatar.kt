@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +36,12 @@ fun ContactAvatar(
     address: String,
     label: String,
     size: Dp = 44.dp,
+    loadPhoto: Boolean = true,
 ) {
     val context = LocalContext.current
-    val photo by produceState<ImageBitmap?>(initialValue = null, address) {
+    val cached = remember(address) { ContactUtils.cachedPhoto(address)?.asImageBitmap() }
+    val photo by produceState<ImageBitmap?>(initialValue = cached, address, loadPhoto) {
+        if (!loadPhoto) return@produceState
         value = withContext(Dispatchers.IO) {
             ContactUtils.photo(context, address)?.asImageBitmap()
         }

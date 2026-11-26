@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -64,13 +65,22 @@ fun ConversationList(
         }
 
         else -> {
-            LazyColumn(Modifier.fillMaxSize()) {
-                val firstUnread = (0 until conversations.itemCount)
-                    .firstOrNull { conversations[it]?.unread == true }
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                // Only scan the loaded snapshot; walking itemCount and calling
+                // peek() for every paging index made each recomposition O(all
+                // conversations) once a large inbox had loaded.
+                val firstUnreadAddress = conversations.itemSnapshotList.items
+                    .firstOrNull { it.unread }
+                    ?.address
 
                 items(
                     count = conversations.itemCount,
                     key = { index -> conversations.peek(index)?.address ?: "placeholder-$index" },
+                    contentType = { "conversation" },
                 ) { index ->
                     val conversation = conversations[index]
                     if (conversation != null) {
@@ -82,11 +92,12 @@ fun ConversationList(
                             if (startsDay) {
                                 DayHeader(daySectionLabel(conversation.timestamp))
                             }
-                            if (index == firstUnread) {
+                            if (conversation.address == firstUnreadAddress) {
                                 UnreadHeader()
                             }
                             ConversationRowItem(
                                 conversation = conversation,
+                                loadDetails = !listState.isScrollInProgress,
                                 selected = selected.containsKey(conversation.address),
                                 selectionMode = selectionMode,
                                 onClick = {

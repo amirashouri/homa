@@ -28,6 +28,11 @@ object MessageLinks {
 
     fun find(body: String): List<MessageLink> {
         if (body.isBlank()) return emptyList()
+        // Cheap bail-out for ordinary Persian text; regex work is only needed
+        // when a URL, email or phone number could exist.
+        if (body.none { it.isDigit() || it == '@' || it == 'h' || it == 'H' || it == 'w' || it == 'W' }) {
+            return emptyList()
+        }
 
         val candidates = buildList {
             urlRegex.findAll(body).forEach { match ->

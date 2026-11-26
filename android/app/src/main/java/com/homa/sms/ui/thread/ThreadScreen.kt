@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -155,11 +156,6 @@ fun ThreadScreen(
     val selectionMode = selection.isNotEmpty()
     val muted = threadFlags?.muted == true
     val blocked = threadFlags?.blocked == true
-    val showJumpToLatest by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
 
     LaunchedEffect(searchQuery) {
         matchIndex = 0
@@ -422,7 +418,13 @@ fun ThreadScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     reverseLayout = true,
                 ) {
-                    items(count = messages.itemCount) { index ->
+                    items(
+                        count = messages.itemCount,
+                        key = { index ->
+                            messages.peek(index)?.id ?: (-index - 1).toLong()
+                        },
+                        contentType = { "message" },
+                    ) { index ->
                         val message = messages[index]
                         if (message != null) {
                             val newer = if (index > 0) messages.peek(index - 1) else null
@@ -481,19 +483,14 @@ fun ThreadScreen(
                     )
                 }
 
-                if (showJumpToLatest && !selectionMode) {
-                    SmallFloatingActionButton(
-                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.jump_to_latest),
-                        )
-                    }
-                }
+                JumpToLatestButton(
+                    listState = listState,
+                    visible = !selectionMode,
+                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                )
             }
 
             if (!selectionMode) {
@@ -748,6 +745,30 @@ fun ThreadScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun JumpToLatestButton(
+    listState: LazyListState,
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Read this in a small scope: the first scroll flips the state, and reading
+    // it in ThreadScreen would recompose the list and composer for one frame.
+    val show by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    if (visible && show) {
+        SmallFloatingActionButton(onClick = onClick, modifier = modifier) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.jump_to_latest),
+            )
+        }
     }
 }
 

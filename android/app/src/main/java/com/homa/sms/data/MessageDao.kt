@@ -35,7 +35,8 @@ interface MessageDao {
         LEFT JOIN threads t ON t.threadId = m.threadId
         WHERE (:isSpam IS NULL OR m.isSpam = :isSpam)
           AND (
-              m.address LIKE :query ESCAPE '\'
+              :query IS NULL
+              OR m.address LIKE :query ESCAPE '\'
               OR EXISTS (
                   SELECT 1 FROM messages m3
                   WHERE m3.address = m.address AND m3.body LIKE :query ESCAPE '\'
@@ -49,7 +50,7 @@ interface MessageDao {
     fun pagingConversations(
         isSpam: Boolean?,
         archived: Int,
-        query: String,
+        query: String?,
     ): PagingSource<Int, ConversationRow>
 
     @Query("SELECT * FROM messages WHERE threadId = :threadId ORDER BY timestamp DESC, id DESC")
@@ -81,6 +82,9 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(message: MessageEntity): Long
+
+    @Query("SELECT * FROM messages")
+    suspend fun allMessages(): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE providerId = :providerId LIMIT 1")
     suspend fun findByProviderId(providerId: Long): MessageEntity?

@@ -18,6 +18,7 @@ import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
 import com.homa.sms.data.effectiveUnread
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,7 +75,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
 
-    private val _recentSearches = MutableStateFlow(searchHistory.recent())
+    private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches
 
     val searchQuery: StateFlow<String> = query
@@ -89,7 +90,11 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingDeleteTargets: List<Conversation> = emptyList()
 
     init {
-        syncNow()
+        // HomaApplication starts the initial sync. Loading prefs here also
+        // avoids a disk read on the main thread during first composition.
+        viewModelScope.launch(Dispatchers.IO) {
+            _recentSearches.value = searchHistory.recent()
+        }
     }
 
     fun refreshDefaultState() {

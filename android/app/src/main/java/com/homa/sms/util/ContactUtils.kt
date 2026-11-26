@@ -5,8 +5,23 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
+import android.util.LruCache
 
 object ContactUtils {
+
+    private const val PHOTO_TARGET_PX = 256
+    private val photoCache = object : LruCache<String, CachedPhoto>(photoCacheBytes()) {
+        override fun sizeOf(key: String, value: CachedPhoto): Int =
+            value.bitmap?.allocationByteCount ?: 1024
+    }
+
+    private data class CachedPhoto(val bitmap: Bitmap?)
+
+    private val nameCache = object : LruCache<String, CachedName>(1024) {
+        override fun sizeOf(key: String, value: CachedName): Int = 1
+    }
+
+    private data class CachedName(val name: String?)
 
     /** A named sender such as "Snapp" must never be sent to PhoneLookup. */
     fun hasDigitsAndNoLetters(sender: String): Boolean = SenderAddress.isNumeric(sender)
@@ -20,18 +35,28 @@ object ContactUtils {
         }
     }
 
+    fun cachedDisplayName(sender: String): String? =
+        nameCache.get(sender)?.name
+
     fun displayName(context: Context, sender: String): String? {
         if (!hasDigitsAndNoLetters(sender)) return null
-        return try {
+        nameCache.get(sender)?.let { return it.name }
+        val name = try {
             lookup(context, sender)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME))
                 } else null
             }
         } catch (_: SecurityException) {
-            null
+            // Do not cache this: READ_CONTACTS may be granted later.
+            return null
         }
+        nameCache.put(sender, CachedName(name))
+        return name
     }
+
+    /** Cached photo only; never touches the contacts provider. */
+    fun cachedPhoto(sender: String): Bitmap? = photoCache.get(sender)?.bitmap
 
     /**
      * Loads the contact photo for a numeric sender. Returns null for named
@@ -41,24 +66,67 @@ object ContactUtils {
      */
     fun photo(context: Context, sender: String): Bitmap? {
         if (!hasDigitsAndNoLetters(sender)) return null
-        return try {
+        photoCache.get(sender)?.let { return it.bitmap }
+
+        val bitmap = try {
             lookup(context, sender)?.use { cursor ->
                 if (!cursor.moveToFirst()) return@use null
                 val uri = (0 until cursor.columnCount)
                     .map { cursor.getColumnName(it) }
                     .firstOrNull { PHOTO_COLUMNS.contains(it) }
-                    ?.let { column -> if (cursor.isNull(cursor.getColumnIndexOrThrow(column))) null else cursor.getString(cursor.getColumnIndexOrThrow(column)) }
+                    ?.let { column ->
+                        if (cursor.isNull(cursor.getColumnIndexOrThrow(column))) null
+                        else cursor.getString(cursor.getColumnIndexOrThrow(column))
+                    }
                     ?: return@use null
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
+                decodeScaled(context, Uri.parse(uri))
             }
         } catch (_: SecurityException) {
-            null
+            // Do not cache this: READ_CONTACTS may be granted later.
+            return null
         } catch (_: Exception) {
             null
         }
+        photoCache.put(sender, CachedPhoto(bitmap))
+        return bitmap
     }
+
+    private fun decodeScaled(context: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >=
+            PHOTO_TARGET_PX
+        ) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+
+        val largest = maxOf(decoded.width, decoded.height)
+        if (largest <= PHOTO_TARGET_PX) return decoded
+
+        val scale = PHOTO_TARGET_PX.toFloat() / largest
+        val scaled = Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * scale).toInt().coerceAtLeast(1),
+            (decoded.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== decoded) decoded.recycle()
+        return scaled
+    }
+
+    private fun photoCacheBytes(): Int =
+        (Runtime.getRuntime().maxMemory() / 8L)
+            .coerceAtMost(8L * 1024 * 1024)
+            .toInt()
 
     private fun lookup(context: Context, sender: String) =
         context.contentResolver.query(
