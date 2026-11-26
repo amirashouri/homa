@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ThreadDao {
@@ -16,6 +17,9 @@ interface ThreadDao {
 
     @Query("UPDATE threads SET archived = :archived WHERE threadId = :threadId")
     suspend fun setArchived(threadId: Long, archived: Boolean)
+
+    @Query("SELECT * FROM threads WHERE address = :address LIMIT 1")
+    fun observeForAddress(address: String): Flow<ThreadEntity?>
 
     // Address-keyed variants: the conversation list groups by address and a
     // provider write failure can leave threadId = 0, so actions must not depend

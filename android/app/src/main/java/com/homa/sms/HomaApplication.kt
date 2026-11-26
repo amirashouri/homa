@@ -18,12 +18,18 @@ class HomaApplication : Application() {
     }
 
     private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply { description = getString(R.string.channel_description) }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val mmsChannel = NotificationChannel(
+            MMS_CHANNEL_ID,
+            getString(R.string.mms_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply { description = getString(R.string.mms_channel_description) }
+        manager.createNotificationChannels(listOf(channel, mmsChannel))
     }
 
     /** On first launch, materialize Rust's default Persian rules into the JSON config. */
@@ -38,5 +44,6 @@ class HomaApplication : Application() {
 
     companion object {
         const val CHANNEL_ID = "homa_allowed_messages"
+        const val MMS_CHANNEL_ID = "homa_mms"
     }
 }

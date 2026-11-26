@@ -33,6 +33,7 @@ data class MessageEntity(
     val isSpam: Boolean,
     val incoming: Boolean = true,
     val read: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val starred: Boolean = false,
     val providerId: Long? = null,
     @ColumnInfo(defaultValue = "RECEIVED") val status: String = MessageStatus.RECEIVED,
     val subscriptionId: Int? = null,

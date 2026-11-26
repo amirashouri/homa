@@ -67,6 +67,13 @@ class FormattersTest {
     }
 
     @Test
+    fun `full date time includes date and time`() {
+        val timestamp = millis(2026, 11, 26, 15) + 30 * 60_000
+        assertEquals("2026/11/26 15:30", Formatters.fullDateTime(timestamp, us))
+        assertEquals("۱۴۰۵/۹/۵ ۱۵:۳۰", Formatters.fullDateTime(timestamp, fa))
+    }
+
+    @Test
     fun `persian digit conversion keeps other characters`() {
         assertEquals("۱۲۳ abc", Formatters.toPersianDigits("123 abc"))
     }

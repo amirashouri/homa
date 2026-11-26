@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.homa.sms.HomaApplication
 import com.homa.sms.MainActivity
+import com.homa.sms.R
 
 object Notifications {
 
@@ -51,4 +52,30 @@ object Notifications {
             // Notification permission not granted yet.
         }
     }
+
+    /**
+     * MMS is intentionally unsupported: Homa never uses the network, so it
+     * cannot download a WAP push. Tell the user instead of dropping it silently.
+     */
+    fun showMmsUnsupported(context: Context) {
+        val notification = NotificationCompat.Builder(context, HomaApplication.MMS_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(context.getString(R.string.mms_unsupported_title))
+            .setContentText(context.getString(R.string.mms_unsupported_body))
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(context.getString(R.string.mms_unsupported_body))
+            )
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(MMS_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Notification permission not granted yet.
+        }
+    }
+
+    private const val MMS_NOTIFICATION_ID = 90_001
 }

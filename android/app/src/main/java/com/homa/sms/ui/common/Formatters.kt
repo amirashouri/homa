@@ -80,6 +80,23 @@ object Formatters {
         return toPersianDigits(text)
     }
 
+    /** Full timestamp for the message details dialog. */
+    fun fullDateTime(
+        timestamp: Long,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        if (locale.language != "fa") {
+            return SimpleDateFormat("yyyy/MM/dd HH:mm", locale).format(Date(timestamp))
+        }
+        val cal = calendar(timestamp)
+        val date = JalaliDate.fromGregorian(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+        return toPersianDigits("${date.year}/${date.month}/${date.day} ${time(timestamp, locale)}")
+    }
+
     fun toPersianDigits(text: String): String = buildString(text.length) {
         for (char in text) {
             append(

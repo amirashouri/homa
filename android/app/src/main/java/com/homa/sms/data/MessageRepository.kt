@@ -8,6 +8,7 @@ import android.telephony.SmsManager
 import androidx.paging.PagingSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import uniffi.homa_core.FilterVerdict
 
@@ -34,6 +35,21 @@ class MessageRepository(private val context: Context) {
 
     fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity> =
         dao.pagingThreadByAddress(address)
+
+    fun pagingThreadSearch(threadId: Long, query: String): PagingSource<Int, MessageEntity> =
+        dao.pagingThreadSearch(threadId, SearchQuery.likePattern(query))
+
+    fun pagingThreadSearchByAddress(address: String, query: String): PagingSource<Int, MessageEntity> =
+        dao.pagingThreadSearchByAddress(address, SearchQuery.likePattern(query))
+
+    fun observeThread(address: String): Flow<ThreadEntity?> = threadDao.observeForAddress(address)
+
+    fun observeIsSpam(address: String): Flow<Boolean> =
+        dao.observeIsSpam(address).map { it == 1 }
+
+    suspend fun firstUnreadTimestamp(address: String): Long? = withContext(Dispatchers.IO) {
+        dao.firstUnreadTimestamp(address)
+    }
 
     suspend fun syncNow() = MessageSync.sync(context)
 
@@ -92,6 +108,67 @@ class MessageRepository(private val context: Context) {
     suspend fun blockAddress(address: String, threadId: Long) = withContext(Dispatchers.IO) {
         ensureThread(address, threadId)
         threadDao.setBlockedForAddress(address, true)
+    }
+
+    suspend fun unblockAddress(address: String) = withContext(Dispatchers.IO) {
+        threadDao.setBlockedForAddress(address, false)
+    }
+
+    suspend fun setStarred(messageId: Long, starred: Boolean) = withContext(Dispatchers.IO) {
+        dao.setStarred(messageId, starred)
+    }
+
+    /** Deletes one message from the provider (best effort) and from Room. */
+    suspend fun deleteMessage(message: MessageEntity) = withContext(Dispatchers.IO) {
+        message.providerId?.let { providerId ->
+            try {
+                context.contentResolver.delete(
+                    ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, providerId),
+                    null,
+                    null,
+                )
+            } catch (_: Exception) {
+                // Keep going: removing the local row still hides it in Homa.
+            }
+        }
+        dao.deleteById(message.id)
+    }
+
+    /** Re-sends a failed outgoing message without creating a duplicate row. */
+    suspend fun retryMessage(message: MessageEntity): Boolean = withContext(Dispatchers.IO) {
+        if (message.incoming) return@withContext false
+        dao.updateStatus(message.id, MessageStatus.PENDING, null)
+        return@withContext try {
+            val manager = SmsManager.getDefault()
+            val parts = manager.divideMessage(message.body)
+            if (parts.size > 1) {
+                manager.sendMultipartTextMessage(message.address, null, parts, null, null)
+            } else {
+                manager.sendTextMessage(message.address, null, message.body, null, null)
+            }
+            dao.updateStatus(message.id, MessageStatus.SENT, null)
+
+            if (message.providerId == null) {
+                val providerId = insertProviderSent(
+                    message.address,
+                    message.body,
+                    message.timestamp,
+                )
+                if (providerId != null) {
+                    val meta = queryProviderMeta(providerId)
+                    dao.linkProvider(
+                        id = message.id,
+                        providerId = providerId,
+                        threadId = meta?.threadId?.takeIf { it > 0 } ?: message.threadId,
+                        subscriptionId = meta?.subscriptionId,
+                    )
+                }
+            }
+            true
+        } catch (_: Exception) {
+            dao.updateStatus(message.id, MessageStatus.FAILED, null)
+            false
+        }
     }
 
     suspend fun setSpamForAddress(address: String, isSpam: Boolean) = withContext(Dispatchers.IO) {

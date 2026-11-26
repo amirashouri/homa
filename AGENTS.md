@@ -55,13 +55,13 @@ homa_core/                 Rust crate (cdylib + staticlib + lib)
 android/                   Kotlin + Jetpack Compose app (com.homa.sms)
   app/src/main/java/com/homa/sms/
     SmsReceiver.kt         SMS_DELIVER entry point → Rust → Room/Telephony
-    MmsReceiver.kt         WAP_PUSH_DELIVER stub
+    MmsReceiver.kt         WAP_PUSH_DELIVER → "MMS not supported" notice
     ComposeSmsActivity.kt  SEND/SENDTO handler
     HeadlessSmsSendService.kt
     data/                  Room entities/DAOs, MessageSync, repositories, ConfigPaths
     ui/
       conversations/       list, archived screen, search, row and action components
-      thread/              thread screen, message bubbles, ViewModel
+      thread/              thread screen, bubbles, search, menus, details, ViewModel
       rules/               filter-rule editor and add-rule dialog
       common/              date/Jalali formatting, avatars, day headers
       theme/               Color tokens + Theme (Material You dynamic color)
@@ -160,8 +160,11 @@ Toolchain notes:
 | Change default rules | `FilterConfig::default`, `ConfigStore.defaultConfig`, Android rules UI |
 | Add a rule field | Rust model + regenerate bindings + update both UIs |
 | Android receive path | `SmsReceiver.kt` |
+| MMS unsupported notice | `MmsReceiver.kt`, `util/Notifications.kt` |
+| Thread actions / menus | `ui/thread/ThreadScreen.kt`, `ui/thread/ThreadMenus.kt` |
+| Message bubble actions | `ui/thread/MessageBubble.kt`, `ui/thread/MessageActionsSheet.kt` |
+| In-thread search and links | `ui/thread/ThreadSearchBar.kt`, `ui/thread/MessageText.kt`, `ui/common/MessageLinks.kt` |
 | Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
-| Android thread view | `ui/thread/ThreadScreen.kt`, `MessageBubble.kt` |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `AddRuleDialog.kt` |
 | Android theme / design tokens | `ui/theme/Color.kt`, `ui/theme/Theme.kt` |
 | Android date formatting | `ui/common/Formatters.kt`, `ui/common/JalaliDate.kt` |
@@ -183,6 +186,10 @@ Toolchain notes:
   and it can only classify — it cannot delete or hide messages.
 - Android junk SMS is stored, written to `Telephony.Sms.Inbox`, marked
   `READ = 1`, and never notified. Do not change this without a product decision.
+- **MMS is unsupported by design.** Retrieval needs the carrier MMSC, which
+  violates the no-network invariant. `MmsReceiver` posts a low-importance
+  "MMS not supported" notification instead of silently dropping the WAP push;
+  it does not store a placeholder message. Do not add MMS download code.
 - **The Telephony provider is the source of truth for message content and
   thread IDs.** Room is a local mirror plus Homa-only metadata (`isSpam`,
   thread flags). `MessageSync` reconciles on startup and on provider changes;
@@ -192,8 +199,8 @@ Toolchain notes:
   duplicate history.
 - **`threadId = 0` means the provider write failed.** The conversation list and
   thread screen fall back to address-based queries; never load thread `0`.
-- **Room is version 2.** Add a migration for every entity or index change; do
-  not use destructive migration.
+- **Room is version 3.** `MIGRATION_2_3` adds `messages.starred`; add a
+  migration for every entity or index change; do not use destructive migration.
 - `android/local.properties`, build outputs, and `.idea/` are git-ignored.
   The generated Kotlin bindings are tracked so the Android project compiles
   without running the Rust build, but `jniLibs` and the iOS

@@ -1,7 +1,17 @@
 package com.homa.sms.ui.thread
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.ContactsContract
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,25 +22,44 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,10 +68,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
+import com.homa.sms.data.MessageEntity
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,80 +100,446 @@ fun ThreadScreen(
 
     val messages = viewModel.messages.collectAsLazyPagingItems()
     val recipient by viewModel.recipient.collectAsState()
+    val threadFlags by viewModel.threadFlags.collectAsState()
+    val isSpam by viewModel.isSpam.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val firstUnreadTimestamp by viewModel.firstUnreadTimestamp.collectAsState()
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val composerFocus = remember { FocusRequester() }
+
     var draft by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    var matchIndex by remember { mutableStateOf(0) }
+    val selection = remember { mutableStateMapOf<Long, MessageEntity>() }
+    var actionMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var detailsMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var peopleOpen by remember { mutableStateOf(false) }
+    var confirmDeleteThread by remember { mutableStateOf(false) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
 
     val recipientLabel = ContactUtils.displayName(context, recipient) ?: recipient
+    val selectionMode = selection.isNotEmpty()
+    val muted = threadFlags?.muted == true
+    val blocked = threadFlags?.blocked == true
+    val showJumpToLatest by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+
+    LaunchedEffect(searchQuery) {
+        matchIndex = 0
+    }
+
+    fun closeSearch() {
+        searchActive = false
+        viewModel.clearSearch()
+    }
+
+    BackHandler(enabled = selectionMode) { selection.clear() }
+    BackHandler(enabled = searchActive && !selectionMode) { closeSearch() }
+
+    fun goToMatch(delta: Int) {
+        val count = messages.itemCount
+        if (count == 0) return
+        matchIndex = ((matchIndex + delta) % count + count) % count
+        scope.launch { listState.animateScrollToItem(matchIndex) }
+    }
+
+    fun toggleSelection(message: MessageEntity) {
+        if (selection.containsKey(message.id)) selection.remove(message.id)
+        else selection[message.id] = message
+    }
+
+    fun call() {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(recipient)}")))
+        } catch (_: ActivityNotFoundException) {
+            // No dialer installed.
+        }
+    }
+
+    fun editContact() {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_INSERT_OR_EDIT).apply {
+                    type = ContactsContract.Contacts.CONTENT_ITEM_TYPE
+                    putExtra(ContactsContract.Intents.Insert.PHONE, recipient)
+                }
+            )
+        } catch (_: ActivityNotFoundException) {
+            // No contacts app installed.
+        }
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(recipientLabel) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-            )
+            when {
+                selectionMode -> TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { selection.clear() }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cancel),
+                            )
+                        }
+                    },
+                    title = { Text(stringResource(R.string.selected_count, selection.size)) },
+                    actions = {
+                        IconButton(onClick = {
+                            copyToClipboard(
+                                context,
+                                selection.values.sortedBy { it.timestamp }
+                                    .joinToString("\n") { it.body },
+                            )
+                            selection.clear()
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy))
+                        }
+                        IconButton(onClick = {
+                            shareText(
+                                context,
+                                selection.values.sortedBy { it.timestamp }
+                                    .joinToString("\n\n") { it.body },
+                            )
+                            selection.clear()
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.forward))
+                        }
+                        IconButton(onClick = { confirmDeleteSelected = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        }
+                    },
+                )
+                searchActive -> ThreadSearchBar(
+                    query = searchQuery,
+                    onQueryChange = viewModel::setSearchQuery,
+                    matchIndex = matchIndex,
+                    matchCount = messages.itemCount,
+                    onPrevious = { goToMatch(-1) },
+                    onNext = { goToMatch(1) },
+                    onClose = { closeSearch() },
+                )
+                else -> TopAppBar(
+                    title = {
+                        Column {
+                            Text(recipientLabel)
+                            if (muted || blocked) {
+                                Text(
+                                    if (blocked) stringResource(R.string.blocked)
+                                    else stringResource(R.string.muted),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { searchActive = true }) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.more_options),
+                                )
+                            }
+                            ThreadOverflowMenu(
+                                expanded = menuOpen,
+                                muted = muted,
+                                blocked = blocked,
+                                isSpam = isSpam,
+                                onDismiss = { menuOpen = false },
+                                onCall = { menuOpen = false; call() },
+                                onContact = { menuOpen = false; editContact() },
+                                onPeople = { menuOpen = false; peopleOpen = true },
+                                onToggleMute = { menuOpen = false; viewModel.toggleMute() },
+                                onToggleBlock = { menuOpen = false; viewModel.toggleBlock() },
+                                onArchive = {
+                                    menuOpen = false
+                                    viewModel.setArchived(true)
+                                    onBack()
+                                },
+                                onMarkUnread = {
+                                    menuOpen = false
+                                    viewModel.markUnread()
+                                    onBack()
+                                },
+                                onToggleSpam = {
+                                    menuOpen = false
+                                    if (isSpam) viewModel.notSpam()
+                                    else viewModel.moveToSpam(true)
+                                },
+                                onDelete = { menuOpen = false; confirmDeleteThread = true },
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                reverseLayout = true,
-            ) {
-                items(count = messages.itemCount) { index ->
-                    val message = messages[index]
-                    if (message != null) {
-                        val older = if (index + 1 < messages.itemCount) {
-                            messages.peek(index + 1)
-                        } else {
-                            null
-                        }
-                        val startsDay = older == null ||
-                            !Formatters.isSameDay(older.timestamp, message.timestamp)
-                        Column {
-                            if (startsDay) {
-                                DayHeader(daySectionLabel(message.timestamp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    reverseLayout = true,
+                ) {
+                    items(count = messages.itemCount) { index ->
+                        val message = messages[index]
+                        if (message != null) {
+                            val newer = if (index > 0) messages.peek(index - 1) else null
+                            val older = if (index + 1 < messages.itemCount) {
+                                messages.peek(index + 1)
+                            } else {
+                                null
                             }
-                            MessageBubble(message)
+                            val startsDay = older == null ||
+                                !Formatters.isSameDay(older.timestamp, message.timestamp)
+                            val showTimestamp = newer == null ||
+                                message.timestamp - newer.timestamp >= 5 * 60_000L
+
+                            Column {
+                                if (startsDay) {
+                                    DayHeader(daySectionLabel(message.timestamp))
+                                }
+                                if (firstUnreadTimestamp != null &&
+                                    message.timestamp == firstUnreadTimestamp
+                                ) {
+                                    UnreadDivider()
+                                }
+                                MessageBubble(
+                                    message = message,
+                                    showTimestamp = showTimestamp,
+                                    highlightedQuery = searchQuery,
+                                    selected = selection.containsKey(message.id),
+                                    onClick = {
+                                        if (selectionMode) toggleSelection(message)
+                                    },
+                                    onLongClick = {
+                                        if (selectionMode) toggleSelection(message)
+                                        else actionMessage = message
+                                    },
+                                    onStatusClick = { detailsMessage = message },
+                                )
+                            }
                         }
+                    }
+                }
+
+                if (searchQuery.isNotBlank() && messages.itemCount == 0) {
+                    Text(
+                        stringResource(R.string.no_messages_found),
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (showJumpToLatest && !selectionMode) {
+                    SmallFloatingActionButton(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.jump_to_latest),
+                        )
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(8.dp).navigationBarsPadding(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.type_message)) },
-                    maxLines = 4,
-                )
-                Spacer(Modifier.width(8.dp))
-                FilledIconButton(
-                    onClick = {
-                        val text = draft.trim()
-                        if (text.isNotEmpty() && recipient.isNotBlank()) {
-                            viewModel.send(text)
-                            draft = ""
-                        }
-                    },
-                    enabled = draft.isNotBlank() && recipient.isNotBlank(),
+            if (!selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(8.dp).navigationBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(R.string.send),
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f).focusRequester(composerFocus),
+                        placeholder = { Text(stringResource(R.string.type_message)) },
+                        maxLines = 4,
                     )
+                    Spacer(Modifier.width(8.dp))
+                    FilledIconButton(
+                        onClick = {
+                            val text = draft.trim()
+                            if (text.isNotEmpty() && recipient.isNotBlank()) {
+                                viewModel.send(text)
+                                draft = ""
+                            }
+                        },
+                        enabled = draft.isNotBlank() && recipient.isNotBlank(),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.send),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    actionMessage?.let { message ->
+        MessageActionsSheet(
+            message = message,
+            onDismiss = { actionMessage = null },
+            onCopy = {
+                copyToClipboard(context, message.body)
+                actionMessage = null
+            },
+            onForward = {
+                shareText(context, message.body)
+                actionMessage = null
+            },
+            onShare = {
+                shareText(context, message.body)
+                actionMessage = null
+            },
+            onToggleStar = {
+                viewModel.toggleStar(message)
+                actionMessage = null
+            },
+            onSelect = {
+                selection[message.id] = message
+                actionMessage = null
+            },
+            onDetails = {
+                detailsMessage = message
+                actionMessage = null
+            },
+            onDelete = {
+                viewModel.deleteMessage(message)
+                Toast.makeText(context, R.string.message_deleted, Toast.LENGTH_SHORT).show()
+                actionMessage = null
+            },
+        )
+    }
+
+    detailsMessage?.let { message ->
+        MessageDetailsDialog(
+            message = message,
+            onDismiss = { detailsMessage = null },
+            onRetry = {
+                viewModel.retry(message)
+                detailsMessage = null
+            },
+        )
+    }
+
+    if (peopleOpen) {
+        PeopleOptionsSheet(
+            address = recipient,
+            label = recipientLabel,
+            muted = muted,
+            blocked = blocked,
+            onDismiss = { peopleOpen = false },
+            onCall = { peopleOpen = false; call() },
+            onContact = { peopleOpen = false; editContact() },
+            onMessage = {
+                peopleOpen = false
+                scope.launch {
+                    delay(300)
+                    composerFocus.requestFocus()
+                }
+            },
+            onToggleMute = { peopleOpen = false; viewModel.toggleMute() },
+            onToggleBlock = { peopleOpen = false; viewModel.toggleBlock() },
+        )
+    }
+
+    if (confirmDeleteThread) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteThread = false },
+            title = { Text(stringResource(R.string.confirm_delete_thread_title)) },
+            text = { Text(stringResource(R.string.confirm_delete_thread_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteThread = false
+                    viewModel.deleteThread(onBack)
+                }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteThread = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteSelected) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            title = { Text(stringResource(R.string.confirm_delete_messages_title)) },
+            text = { Text(stringResource(R.string.confirm_delete_messages_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    selection.values.forEach(viewModel::deleteMessage)
+                    selection.clear()
+                    confirmDeleteSelected = false
+                }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSelected = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun UnreadDivider() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HorizontalDivider(Modifier.weight(1f))
+        Text(
+            stringResource(R.string.unread_messages),
+            modifier = Modifier.padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        HorizontalDivider(Modifier.weight(1f))
+    }
+}
+
+private fun copyToClipboard(context: Context, text: String) {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    manager.setPrimaryClip(ClipData.newPlainText("message", text))
+}
+
+private fun shareText(context: Context, text: String) {
+    if (text.isBlank()) return
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, null))
+    } catch (_: ActivityNotFoundException) {
+        // No app can handle text sharing.
     }
 }

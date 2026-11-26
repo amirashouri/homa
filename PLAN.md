@@ -138,19 +138,36 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 7.3 Thread view
 
-- [ ] **7.3.1 Day separators and grouped timestamps** — date headers, “today/yesterday”, per-message time only when needed
-- [ ] **7.3.2 Message status UI** — sending/sent/delivered/failed indicators, tap for details, retry failed sends
-- [ ] **7.3.3 Long-press message menu** — copy, forward, share, star, delete, details, select
-- [ ] **7.3.4 Rich text interactions** — clickable links, phone numbers, and addresses; tap to call, map, or email
-- [ ] **7.3.5 Thread overflow menu** — call, add/edit contact, mute, block, archive, delete thread, mark unread, people & options
-- [ ] **7.3.6 People & options sheet** — contact card with call, message, add contact, block, mute
-- [ ] **7.3.7 In-thread search** — query, match highlighting, next/previous navigation
-- [ ] **7.3.8 Manual spam controls** — move a message/thread to spam, “not spam”, block/unblock sender from the thread
-- [ ] **7.3.9 Jump-to-latest and unread divider** — FAB when scrolled up, first-unread marker
-- [ ] **7.3.10 Message selection and bulk actions** — select multiple messages to delete, copy, or forward
-- [ ] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; either display already-downloaded local parts or show a clear “MMS not supported” placeholder and notify instead of silently dropping
-- [ ] **7.3.12 Attachment display** — image/audio/video bubbles, download state, tap-to-open (depends on 7.3.11)
-- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (depends on 7.4.1)
+> **7.3 complete except 7.3.12–7.3.13 (2026-11-26):** bubbles support
+> link/email/phone taps, long-press actions, star and selection; the thread top
+> bar has people & options, mute/block/spam, archive, mark unread and delete;
+> in-thread search filters with match highlighting and previous/next; an unread
+> divider and jump-to-latest FAB are shown; Room v3 adds `starred`.
+>
+> **MMS decision (7.3.11):** Homa never downloads MMS (no network). The WAP
+> push receiver posts a low-importance “MMS not supported” notification instead
+> of dropping the message silently. It does not create an in-thread placeholder
+> because the WAP push is not persisted. 7.3.12 is therefore deferred: image,
+> audio and video bubbles require local MMS parts that this build never stores.
+> 7.3.13 is deferred until 7.4.1 adds multi-recipient threads.
+>
+> **7.3.4 scope:** URLs, email addresses and phone numbers are linkified and
+> open with the system handler (map links open in a map app). Street-address
+> detection is intentionally not attempted.
+
+- [x] **7.3.1 Day separators and grouped timestamps** — date headers, “today/yesterday”, per-message time only when needed
+- [x] **7.3.2 Message status UI** — sending/sent/delivered/failed indicators, tap for details, retry failed sends
+- [x] **7.3.3 Long-press message menu** — copy, forward, share, star, delete, details, select
+- [x] **7.3.4 Rich text interactions** — clickable links, phone numbers, and addresses; tap to call, map, or email
+- [x] **7.3.5 Thread overflow menu** — call, add/edit contact, mute, block, archive, delete thread, mark unread, people & options
+- [x] **7.3.6 People & options sheet** — contact card with call, message, add contact, block, mute
+- [x] **7.3.7 In-thread search** — query, match highlighting, next/previous navigation
+- [x] **7.3.8 Manual spam controls** — move a message/thread to spam, “not spam”, block/unblock sender from the thread
+- [x] **7.3.9 Jump-to-latest and unread divider** — FAB when scrolled up, first-unread marker
+- [x] **7.3.10 Message selection and bulk actions** — select multiple messages to delete, copy, or forward
+- [x] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; either display already-downloaded local parts or show a clear “MMS not supported” placeholder and notify instead of silently dropping
+- [ ] **7.3.12 Attachment display** — image/audio/video bubbles, download state, tap-to-open (deferred: no local MMS parts without retrieval; 7.3.11 decision)
+- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (deferred until 7.4.1 adds multi-recipient threads)
 
 ### 7.4 Composer and sending
 

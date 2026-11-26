@@ -1,29 +1,53 @@
 package com.homa.sms.ui.thread
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageStatus
 import com.homa.sms.ui.common.Formatters
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageBubble(message: MessageEntity) {
+fun MessageBubble(
+    message: MessageEntity,
+    showTimestamp: Boolean,
+    highlightedQuery: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onStatusClick: () -> Unit,
+) {
     val outgoing = !message.incoming
     val bubbleColor = if (outgoing) {
         MaterialTheme.colorScheme.primary
@@ -35,18 +59,7 @@ fun MessageBubble(message: MessageEntity) {
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-
-    val statusText = if (outgoing) {
-        when (message.status) {
-            MessageStatus.PENDING -> stringResource(R.string.message_sending)
-            MessageStatus.SENT -> stringResource(R.string.message_sent)
-            MessageStatus.DELIVERED -> stringResource(R.string.message_delivered)
-            MessageStatus.FAILED -> stringResource(R.string.message_failed)
-            else -> null
-        }
-    } else {
-        null
-    }
+    val shape = RoundedCornerShape(16.dp)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -55,7 +68,20 @@ fun MessageBubble(message: MessageEntity) {
         Column(
             modifier = Modifier
                 .widthIn(max = 300.dp)
-                .background(bubbleColor, RoundedCornerShape(16.dp))
+                .clip(shape)
+                .background(bubbleColor)
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.tertiary, shape)
+                    } else {
+                        Modifier
+                    }
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = stringResource(R.string.message_actions),
+                )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             if (message.isSpam) {
@@ -66,7 +92,7 @@ fun MessageBubble(message: MessageEntity) {
                 )
             }
             Text(
-                message.body,
+                text = messageText(message.body, highlightedQuery),
                 color = textColor,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -74,24 +100,60 @@ fun MessageBubble(message: MessageEntity) {
                 modifier = Modifier.align(Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (statusText != null) {
-                    Text(
-                        statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (message.status == MessageStatus.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            textColor.copy(alpha = 0.7f)
-                        },
+                if (message.starred) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = stringResource(R.string.starred),
+                        modifier = Modifier.size(14.dp),
+                        tint = textColor.copy(alpha = 0.8f),
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(
-                    Formatters.time(message.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.7f),
-                )
+                if (outgoing) {
+                    StatusIcon(
+                        status = message.status,
+                        tint = if (message.status == MessageStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            textColor.copy(alpha = 0.75f)
+                        },
+                        onClick = onStatusClick,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (showTimestamp) {
+                    Text(
+                        Formatters.time(message.timestamp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun StatusIcon(status: String, tint: Color, onClick: () -> Unit) {
+    val (icon, description) = when (status) {
+        MessageStatus.PENDING ->
+            Icons.Default.Schedule to R.string.message_sending
+        MessageStatus.SENT ->
+            Icons.Default.Check to R.string.message_sent
+        MessageStatus.DELIVERED ->
+            Icons.Default.DoneAll to R.string.message_delivered
+        MessageStatus.FAILED ->
+            Icons.Default.ErrorOutline to R.string.message_failed
+        else -> return
+    }
+    Icon(
+        icon,
+        contentDescription = stringResource(description),
+        modifier = Modifier
+            .size(14.dp)
+            .clickable(onClick = onClick),
+        tint = tint,
+    )
 }

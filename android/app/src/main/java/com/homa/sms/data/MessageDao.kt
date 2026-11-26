@@ -58,6 +58,18 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY timestamp DESC, id DESC")
     fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity>
 
+    @Query(
+        "SELECT * FROM messages WHERE threadId = :threadId AND body LIKE :query ESCAPE '\' " +
+            "ORDER BY timestamp DESC, id DESC"
+    )
+    fun pagingThreadSearch(threadId: Long, query: String): PagingSource<Int, MessageEntity>
+
+    @Query(
+        "SELECT * FROM messages WHERE address = :address AND body LIKE :query ESCAPE '\' " +
+            "ORDER BY timestamp DESC, id DESC"
+    )
+    fun pagingThreadSearchByAddress(address: String, query: String): PagingSource<Int, MessageEntity>
+
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isSpam = :isSpam")
     fun observeUnreadCount(isSpam: Boolean): Flow<Int>
 
@@ -128,6 +140,24 @@ interface MessageDao {
 
     @Query("SELECT address FROM messages WHERE threadId = :threadId ORDER BY timestamp DESC, id DESC LIMIT 1")
     suspend fun addressForThread(threadId: Long): String?
+
+    @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): MessageEntity?
+
+    @Query("UPDATE messages SET starred = :starred WHERE id = :id")
+    suspend fun setStarred(id: Long, starred: Boolean)
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query(
+        "SELECT MIN(timestamp) FROM messages " +
+            "WHERE incoming = 1 AND read = 0 AND address = :address"
+    )
+    suspend fun firstUnreadTimestamp(address: String): Long?
+
+    @Query("SELECT COALESCE(MAX(isSpam), 0) FROM messages WHERE address = :address")
+    fun observeIsSpam(address: String): Flow<Int>
 
     @Query("UPDATE messages SET isSpam = 0 WHERE address = :address")
     suspend fun unspamSender(address: String)

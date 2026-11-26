@@ -9,14 +9,22 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageRepository
+import com.homa.sms.data.RulesRepository
+import com.homa.sms.data.ThreadEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import uniffi.homa_core.SenderMatchType
+import uniffi.homa_core.SenderRule
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ThreadViewModel(
@@ -26,20 +34,45 @@ class ThreadViewModel(
 ) : AndroidViewModel(application) {
 
     private val repository = MessageRepository(application)
+    private val rules = RulesRepository(application)
     private val threadId = MutableStateFlow(initialThreadId ?: 0L)
     private val _recipient = MutableStateFlow(initialAddress.orEmpty())
+    private val _searchQuery = MutableStateFlow("")
+    private val _firstUnreadTimestamp = MutableStateFlow<Long?>(null)
 
     val recipient: StateFlow<String> = _recipient
+    val searchQuery: StateFlow<String> = _searchQuery
+    val firstUnreadTimestamp: StateFlow<Long?> = _firstUnreadTimestamp
+
+    val threadFlags: StateFlow<ThreadEntity?> = _recipient
+        .flatMapLatest { address ->
+            if (address.isBlank()) flowOf(null) else repository.observeThread(address)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val isSpam: StateFlow<Boolean> = _recipient
+        .flatMapLatest { address ->
+            if (address.isBlank()) flowOf(false) else repository.observeIsSpam(address)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val messages: Flow<PagingData<MessageEntity>> =
-        combine(threadId, _recipient) { id, address -> id to address }
+        combine(threadId, _recipient, _searchQuery) { id, address, query ->
+            Triple(id, address, query)
+        }
             .distinctUntilChanged()
-            .flatMapLatest { (id, address) ->
+            .flatMapLatest { (id, address, query) ->
                 Pager(
                     PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
                 ) {
-                    if (id > 0) repository.pagingThread(id)
-                    else repository.pagingThreadByAddress(address)
+                    when {
+                        query.isNotBlank() && id > 0 ->
+                            repository.pagingThreadSearch(id, query)
+                        query.isNotBlank() ->
+                            repository.pagingThreadSearchByAddress(address, query)
+                        id > 0 -> repository.pagingThread(id)
+                        else -> repository.pagingThreadByAddress(address)
+                    }
                 }.flow
             }
             .cachedIn(viewModelScope)
@@ -53,8 +86,9 @@ class ThreadViewModel(
             if (_recipient.value.isBlank() && threadId.value > 0) {
                 _recipient.value = repository.addressForThread(threadId.value).orEmpty()
             }
-            // Opening the conversation marks it read (7.2.2).
             if (_recipient.value.isNotBlank()) {
+                // Capture the unread boundary before opening marks everything read.
+                _firstUnreadTimestamp.value = repository.firstUnreadTimestamp(_recipient.value)
                 repository.markRead(_recipient.value)
             }
         }
@@ -64,5 +98,120 @@ class ThreadViewModel(
         val address = _recipient.value
         if (address.isBlank() || body.isBlank()) return
         viewModelScope.launch { repository.send(address, body) }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun clearSearch() {
+        _searchQuery.value = ""
+    }
+
+    fun toggleStar(message: MessageEntity) {
+        viewModelScope.launch { repository.setStarred(message.id, !message.starred) }
+    }
+
+    fun deleteMessage(message: MessageEntity) {
+        viewModelScope.launch { repository.deleteMessage(message) }
+    }
+
+    fun retry(message: MessageEntity) {
+        viewModelScope.launch { repository.retryMessage(message) }
+    }
+
+    fun markUnread() {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch { repository.markUnread(address) }
+    }
+
+    fun setArchived(archived: Boolean) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch { repository.setArchived(address, threadId.value, archived) }
+    }
+
+    fun toggleMute() {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        val muted = threadFlags.value?.muted == true
+        viewModelScope.launch { repository.setMuted(address, threadId.value, !muted) }
+    }
+
+    fun toggleBlock() {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        val blocked = threadFlags.value?.blocked == true
+        viewModelScope.launch {
+            if (blocked) {
+                repository.unblockAddress(address)
+                removeSenderRule(address, whitelist = false)
+            } else {
+                repository.blockAddress(address, threadId.value)
+                addSenderRule(address, whitelist = false)
+            }
+        }
+    }
+
+    fun moveToSpam(spam: Boolean) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch {
+            repository.setSpamForAddress(address, spam)
+            addSenderRule(address, whitelist = !spam)
+            if (!spam) removeSenderRule(address, whitelist = false)
+        }
+    }
+
+    fun notSpam() {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch {
+            repository.unspam(address)
+            addSenderRule(address, whitelist = true)
+            removeSenderRule(address, whitelist = false)
+        }
+    }
+
+    fun deleteThread(onDeleted: () -> Unit) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch {
+            repository.deleteConversations(listOf(address))
+            onDeleted()
+        }
+    }
+
+    private suspend fun addSenderRule(address: String, whitelist: Boolean) {
+        runCatching {
+            val current = rules.load()
+            val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
+            if (list.any { it.pattern == address }) return
+            val rule = SenderRule(
+                id = UUID.randomUUID().toString(),
+                pattern = address,
+                matchType = SenderMatchType.EXACT,
+            )
+            rules.save(
+                if (whitelist) current.copy(whitelistSenders = list + rule)
+                else current.copy(blacklistSenders = list + rule)
+            )
+        }
+    }
+
+    private suspend fun removeSenderRule(address: String, whitelist: Boolean) {
+        runCatching {
+            val current = rules.load()
+            if (whitelist) {
+                current.copy(
+                    whitelistSenders = current.whitelistSenders.filterNot { it.pattern == address },
+                )
+            } else {
+                current.copy(
+                    blacklistSenders = current.blacklistSenders.filterNot { it.pattern == address },
+                )
+            }.let(rules::save)
+        }
     }
 }
