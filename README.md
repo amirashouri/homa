@@ -72,12 +72,13 @@ cd homa_core && cargo test
 
 # ۲. ساخت کتابخانهٔ بومی و اتصال‌های کاتلین (اندروید)
 ./scripts/build_android.sh
+# فایل‌های jniLibs در مخزن ذخیره نمی‌شوند و با این اسکریپت ساخته می‌شوند.
 
 # ۳. ساخت کتابخانهٔ بومی و اتصال‌های سوئیفت (iOS)
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا آخرین نسخهٔ ساخته‌شده را از خروجی (Artifact) گردش‌کار **iOS core** در GitHub Actions دانلود کنید.
+`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. این گردش‌کار فقط هنگام ساخت یک تگ جدید اجرا می‌شود و فایل xcframework را به Release همان تگ پیوست می‌کند.
 
 سپس:
 
@@ -176,12 +177,13 @@ cd homa_core && cargo test
 
 # 2. Build native libraries + Kotlin bindings (Android)
 ./scripts/build_android.sh
+# jniLibs is not committed; this script generates it before building the app.
 
 # 3. Build native libraries + Swift bindings (iOS)
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` is not committed. Generate it with the script above, or download the latest build from the **iOS core** GitHub Actions workflow artifact.
+`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. That workflow runs only when a new tag is created and attaches the xcframework to the tag's GitHub Release.
 
 Then:
 
