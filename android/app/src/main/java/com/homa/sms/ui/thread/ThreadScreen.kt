@@ -1,6 +1,8 @@
 package com.homa.sms.ui.thread
 
 import android.app.Application
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,22 +20,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -55,6 +65,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,25 +73,32 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
+import com.homa.sms.data.DraftStore
 import com.homa.sms.data.MessageEntity
+import com.homa.sms.data.ScheduledMessageEntity
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
+import com.homa.sms.util.SmsEncoding
+import com.homa.sms.util.SmsSegmenter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadScreen(
     threadId: Long? = null,
     address: String? = null,
+    initialDraft: String = "",
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -104,12 +122,15 @@ fun ThreadScreen(
     val isSpam by viewModel.isSpam.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val firstUnreadTimestamp by viewModel.firstUnreadTimestamp.collectAsState()
+    val scheduled by viewModel.scheduled.collectAsState()
+    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val composerFocus = remember { FocusRequester() }
 
     var draft by remember { mutableStateOf("") }
+    var draftInitialized by remember { mutableStateOf(false) }
     var searchActive by remember { mutableStateOf(false) }
     var matchIndex by remember { mutableStateOf(0) }
     val selection = remember { mutableStateMapOf<Long, MessageEntity>() }
@@ -119,8 +140,15 @@ fun ThreadScreen(
     var peopleOpen by remember { mutableStateOf(false) }
     var confirmDeleteThread by remember { mutableStateOf(false) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var emojiOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }
+    var scheduledOpen by remember { mutableStateOf(false) }
+    var simMenuOpen by remember { mutableStateOf(false) }
 
     val recipientLabel = ContactUtils.displayName(context, recipient) ?: recipient
+    val analysis = remember(draft) { SmsSegmenter.analyze(draft) }
+    val latestDraft by rememberUpdatedState(draft)
+    val latestDraftInitialized by rememberUpdatedState(draftInitialized)
     val selectionMode = selection.isNotEmpty()
     val muted = threadFlags?.muted == true
     val blocked = threadFlags?.blocked == true
@@ -134,9 +162,95 @@ fun ThreadScreen(
         matchIndex = 0
     }
 
+    LaunchedEffect(recipient) {
+        if (!draftInitialized && recipient.isNotBlank()) {
+            draft = initialDraft.ifBlank { DraftStore.load(context, recipient) }
+            draftInitialized = true
+        }
+    }
+
+    LaunchedEffect(draft, draftInitialized, recipient) {
+        if (draftInitialized && recipient.isNotBlank()) {
+            delay(400)
+            DraftStore.save(context, recipient, draft)
+        }
+    }
+
+    DisposableEffect(recipient) {
+        val address = recipient
+        onDispose {
+            if (latestDraftInitialized && address.isNotBlank()) {
+                DraftStore.save(context, address, latestDraft)
+            }
+        }
+    }
+
     fun closeSearch() {
         searchActive = false
         viewModel.clearSearch()
+    }
+
+    fun leave() {
+        if (recipient.isNotBlank()) DraftStore.save(context, recipient, draft)
+        onBack()
+    }
+
+    fun sendDraft() {
+        val text = draft.trim()
+        if (text.isEmpty() || recipient.isBlank()) return
+        viewModel.send(text)
+        draft = ""
+        DraftStore.clear(context, recipient)
+    }
+
+    fun openSchedulePicker(body: String = draft) {
+        val text = body.trim()
+        if (text.isEmpty() || recipient.isBlank()) return
+        val now = Calendar.getInstance()
+        val dateDialog = DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                val chosen = Calendar.getInstance().apply {
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, day)
+                }
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        val at = (chosen.clone() as Calendar).apply {
+                            set(Calendar.HOUR_OF_DAY, hour)
+                            set(Calendar.MINUTE, minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        if (at <= System.currentTimeMillis()) {
+                            Toast.makeText(context, R.string.schedule_in_future, Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.schedule(text, at) { scheduledOk ->
+                                if (scheduledOk) {
+                                    if (draft == body) {
+                                        draft = ""
+                                        DraftStore.clear(context, recipient)
+                                    }
+                                    Toast.makeText(context, R.string.message_scheduled, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, R.string.schedule_failed, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    },
+                    now.get(Calendar.HOUR_OF_DAY),
+                    now.get(Calendar.MINUTE),
+                    true,
+                ).show()
+            },
+            now.get(Calendar.YEAR),
+            now.get(Calendar.MONTH),
+            now.get(Calendar.DAY_OF_MONTH),
+        )
+        dateDialog.datePicker.minDate = System.currentTimeMillis()
+        dateDialog.show()
     }
 
     BackHandler(enabled = selectionMode) { selection.clear() }
@@ -238,7 +352,7 @@ fun ThreadScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = { leave() }) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.back),
@@ -261,10 +375,12 @@ fun ThreadScreen(
                                 muted = muted,
                                 blocked = blocked,
                                 isSpam = isSpam,
+                                scheduledCount = scheduled.size,
                                 onDismiss = { menuOpen = false },
                                 onCall = { menuOpen = false; call() },
                                 onContact = { menuOpen = false; editContact() },
                                 onPeople = { menuOpen = false; peopleOpen = true },
+                                onScheduled = { menuOpen = false; scheduledOpen = true },
                                 onToggleMute = { menuOpen = false; viewModel.toggleMute() },
                                 onToggleBlock = { menuOpen = false; viewModel.toggleBlock() },
                                 onArchive = {
@@ -327,6 +443,15 @@ fun ThreadScreen(
                                     showTimestamp = showTimestamp,
                                     highlightedQuery = searchQuery,
                                     selected = selection.containsKey(message.id),
+                                    simLabel = if (viewModel.sims.size > 1) {
+                                        message.subscriptionId?.let { id ->
+                                            viewModel.sims.firstOrNull {
+                                                it.subscriptionId == id
+                                            }?.label
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     onClick = {
                                         if (selectionMode) toggleSelection(message)
                                     },
@@ -365,32 +490,90 @@ fun ThreadScreen(
             }
 
             if (!selectionMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp).navigationBarsPadding(),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp)
+                        .navigationBarsPadding()
+                        .imePadding(),
                 ) {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        modifier = Modifier.weight(1f).focusRequester(composerFocus),
-                        placeholder = { Text(stringResource(R.string.type_message)) },
-                        maxLines = 4,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    FilledIconButton(
-                        onClick = {
-                            val text = draft.trim()
-                            if (text.isNotEmpty() && recipient.isNotBlank()) {
-                                viewModel.send(text)
-                                draft = ""
-                            }
-                        },
-                        enabled = draft.isNotBlank() && recipient.isNotBlank(),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Send,
-                            contentDescription = stringResource(R.string.send),
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        IconButton(onClick = { emojiOpen = true }) {
+                            Icon(
+                                Icons.Default.EmojiEmotions,
+                                contentDescription = stringResource(R.string.emoji_picker),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier.weight(1f).focusRequester(composerFocus),
+                            placeholder = { Text(stringResource(R.string.type_message)) },
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { sendDraft() }),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = { sendDraft() },
+                            enabled = draft.isNotBlank() && recipient.isNotBlank(),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = stringResource(R.string.send),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { infoOpen = true }) {
+                            val summary = if (analysis.segments == 0) {
+                                stringResource(R.string.message_info)
+                            } else {
+                                stringResource(
+                                    R.string.sms_counter,
+                                    analysis.segments,
+                                    analysis.remaining,
+                                ) + if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
+                            }
+                            Text(summary, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (viewModel.sims.size > 1) {
+                            Box {
+                                TextButton(onClick = { simMenuOpen = true }) {
+                                    val label = viewModel.sims.firstOrNull {
+                                        it.subscriptionId == selectedSubscriptionId
+                                    }?.label ?: stringResource(R.string.sim_slot)
+                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                }
+                                DropdownMenu(
+                                    expanded = simMenuOpen,
+                                    onDismissRequest = { simMenuOpen = false },
+                                ) {
+                                    viewModel.sims.forEach { sim ->
+                                        DropdownMenuItem(
+                                            text = { Text(sim.label) },
+                                            onClick = {
+                                                viewModel.selectSubscription(sim.subscriptionId)
+                                                simMenuOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = { openSchedulePicker() },
+                            enabled = draft.isNotBlank(),
+                        ) {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = stringResource(R.string.schedule_message),
+                            )
+                        }
                     }
                 }
             }
@@ -503,6 +686,36 @@ fun ThreadScreen(
             dismissButton = {
                 TextButton(onClick = { confirmDeleteSelected = false }) {
                     Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (emojiOpen) {
+        EmojiPickerSheet(
+            onDismiss = { emojiOpen = false },
+            onEmoji = { emoji -> draft += emoji },
+        )
+    }
+
+    if (infoOpen) {
+        MessageInfoDialog(analysis = analysis, onDismiss = { infoOpen = false })
+    }
+
+    if (scheduledOpen) {
+        ScheduledMessagesSheet(
+            items = scheduled,
+            onDismiss = { scheduledOpen = false },
+            onCancel = viewModel::cancelScheduled,
+            onEdit = { item: ScheduledMessageEntity ->
+                viewModel.cancelScheduled(item)
+                scheduledOpen = false
+                draft = item.body
+                draftInitialized = true
+                DraftStore.save(context, recipient, draft)
+                scope.launch {
+                    delay(300)
+                    openSchedulePicker(item.body)
                 }
             },
         )

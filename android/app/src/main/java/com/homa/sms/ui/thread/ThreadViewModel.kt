@@ -10,7 +10,11 @@ import androidx.paging.cachedIn
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
+import com.homa.sms.data.ScheduledMessageEntity
 import com.homa.sms.data.ThreadEntity
+import com.homa.sms.util.SimInfo
+import com.homa.sms.util.SimUtils
+import com.homa.sms.SmsScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +37,14 @@ class ThreadViewModel(
     initialAddress: String?,
 ) : AndroidViewModel(application) {
 
+    private val app = application
     private val repository = MessageRepository(application)
     private val rules = RulesRepository(application)
+    val sims: List<SimInfo> = SimUtils.active(application)
+    private val _selectedSubscriptionId = MutableStateFlow(
+        SimUtils.defaultSubscriptionId(application) ?: sims.firstOrNull()?.subscriptionId
+    )
+    val selectedSubscriptionId: StateFlow<Int?> = _selectedSubscriptionId
     private val threadId = MutableStateFlow(initialThreadId ?: 0L)
     private val _recipient = MutableStateFlow(initialAddress.orEmpty())
     private val _searchQuery = MutableStateFlow("")
@@ -49,6 +59,13 @@ class ThreadViewModel(
             if (address.isBlank()) flowOf(null) else repository.observeThread(address)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val scheduled: StateFlow<List<ScheduledMessageEntity>> = _recipient
+        .flatMapLatest { address ->
+            if (address.isBlank()) flowOf(emptyList())
+            else repository.observeScheduled(address)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val isSpam: StateFlow<Boolean> = _recipient
         .flatMapLatest { address ->
@@ -97,7 +114,36 @@ class ThreadViewModel(
     fun send(body: String) {
         val address = _recipient.value
         if (address.isBlank() || body.isBlank()) return
-        viewModelScope.launch { repository.send(address, body) }
+        viewModelScope.launch {
+            repository.send(address, body, _selectedSubscriptionId.value)
+        }
+    }
+
+    fun selectSubscription(subscriptionId: Int) {
+        _selectedSubscriptionId.value = subscriptionId
+    }
+
+    fun schedule(body: String, atMillis: Long, onScheduled: (Boolean) -> Unit) {
+        val address = _recipient.value
+        if (address.isBlank() || body.isBlank()) {
+            onScheduled(false)
+            return
+        }
+        viewModelScope.launch {
+            val id = repository.schedule(
+                address = address,
+                body = body,
+                scheduledAt = atMillis,
+                subscriptionId = _selectedSubscriptionId.value,
+            )
+            if (id > 0) SmsScheduler.schedule(app, id, atMillis)
+            onScheduled(id > 0)
+        }
+    }
+
+    fun cancelScheduled(item: ScheduledMessageEntity) {
+        SmsScheduler.cancel(app, item.id)
+        viewModelScope.launch { repository.deleteScheduled(item.id) }
     }
 
     fun setSearchQuery(query: String) {

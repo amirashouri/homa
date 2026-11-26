@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [MessageEntity::class, ThreadEntity::class],
-    version = 3,
+    entities = [MessageEntity::class, ThreadEntity::class, ScheduledMessageEntity::class],
+    version = 4,
     exportSchema = false,
 )
 abstract class HomaDatabase : RoomDatabase() {
@@ -17,6 +17,8 @@ abstract class HomaDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
 
     abstract fun threadDao(): ThreadDao
+
+    abstract fun scheduledMessageDao(): ScheduledMessageDao
 
     companion object {
         @Volatile
@@ -89,6 +91,31 @@ abstract class HomaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS scheduled_messages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        address TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        scheduledAt INTEGER NOT NULL,
+                        subscriptionId INTEGER,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_scheduled_messages_address " +
+                        "ON scheduled_messages(address)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_scheduled_messages_scheduledAt " +
+                        "ON scheduled_messages(scheduledAt)"
+                )
+            }
+        }
+
         fun get(context: Context): HomaDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -96,7 +123,7 @@ abstract class HomaDatabase : RoomDatabase() {
                     HomaDatabase::class.java,
                     "homa_messages.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

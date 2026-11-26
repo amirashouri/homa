@@ -1,6 +1,7 @@
 package com.homa.sms
 
 import android.Manifest
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,6 +28,8 @@ class MainActivity : ComponentActivity() {
 
         val initialAddress = intent.getStringExtra("address")
         val initialThreadId = intent.getLongExtra("threadId", -1L)
+        val initialAddresses = intent.getStringArrayListExtra("addresses").orEmpty()
+        val initialBody = intent.getStringExtra("body")
 
         setContent {
             HomaTheme {
@@ -38,14 +41,23 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.SEND_SMS,
                             Manifest.permission.READ_CONTACTS,
                             Manifest.permission.POST_NOTIFICATIONS,
+                            Manifest.permission.READ_PHONE_STATE,
                         )
                     )
                 }
                 HomaApp(
                     initialAddress = initialAddress,
                     initialThreadId = initialThreadId,
+                    initialAddresses = initialAddresses,
+                    initialBody = initialBody,
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
     }
 }

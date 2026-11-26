@@ -125,6 +125,16 @@ object MessageSync {
                         )
                     )
                 } else {
+                    // The provider only records SENT; keep our delivery/failure state.
+                    val preserveLocal = status == MessageStatus.SENT &&
+                        (existing.status == MessageStatus.DELIVERED ||
+                            existing.status == MessageStatus.FAILED)
+                    val mergedStatus = if (preserveLocal) existing.status else status
+                    val mergedError = if (preserveLocal) {
+                        existing.errorCode ?: row.errorCode
+                    } else {
+                        row.errorCode
+                    }
                     dao.updateFromProvider(
                         id = existing.id,
                         providerId = row.id,
@@ -134,9 +144,9 @@ object MessageSync {
                         timestamp = row.date,
                         read = row.read,
                         incoming = incoming,
-                        status = status,
+                        status = mergedStatus,
                         subscriptionId = row.subscriptionId,
-                        errorCode = row.errorCode,
+                        errorCode = mergedError,
                         fingerprint = fingerprint,
                     )
                 }

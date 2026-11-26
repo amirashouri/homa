@@ -44,6 +44,7 @@ fun MessageBubble(
     showTimestamp: Boolean,
     highlightedQuery: String,
     selected: Boolean,
+    simLabel: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onStatusClick: () -> Unit,
@@ -118,6 +119,15 @@ fun MessageBubble(
                             textColor.copy(alpha = 0.75f)
                         },
                         onClick = onStatusClick,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (simLabel != null) {
+                    Text(
+                        simLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.7f),
+                        maxLines = 1,
                     )
                     Spacer(Modifier.width(4.dp))
                 }

@@ -4,8 +4,8 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony
-import android.telephony.SmsManager
 import androidx.paging.PagingSource
+import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,6 +16,7 @@ class MessageRepository(private val context: Context) {
 
     private val dao = HomaDatabase.get(context).messageDao()
     private val threadDao = HomaDatabase.get(context).threadDao()
+    private val scheduledDao = HomaDatabase.get(context).scheduledMessageDao()
 
     fun pagingConversations(
         isSpam: Boolean?,
@@ -139,13 +140,14 @@ class MessageRepository(private val context: Context) {
         if (message.incoming) return@withContext false
         dao.updateStatus(message.id, MessageStatus.PENDING, null)
         return@withContext try {
-            val manager = SmsManager.getDefault()
-            val parts = manager.divideMessage(message.body)
-            if (parts.size > 1) {
-                manager.sendMultipartTextMessage(message.address, null, parts, null, null)
-            } else {
-                manager.sendTextMessage(message.address, null, message.body, null, null)
-            }
+            val sent = SmsSender.send(
+                context = context,
+                address = message.address,
+                body = message.body,
+                messageId = message.id,
+                subscriptionId = message.subscriptionId,
+            )
+            check(sent) { "SMS could not be dispatched" }
             dao.updateStatus(message.id, MessageStatus.SENT, null)
 
             if (message.providerId == null) {
@@ -153,6 +155,7 @@ class MessageRepository(private val context: Context) {
                     message.address,
                     message.body,
                     message.timestamp,
+                    message.subscriptionId,
                 )
                 if (providerId != null) {
                     val meta = queryProviderMeta(providerId)
@@ -275,7 +278,11 @@ class MessageRepository(private val context: Context) {
      * Persists an outgoing message as PENDING, sends it, then records the
      * provider row and marks it SENT/FAILED. Delivery reports arrive in 7.4.6.
      */
-    suspend fun send(address: String, body: String): Long = withContext(Dispatchers.IO) {
+    suspend fun send(
+        address: String,
+        body: String,
+        subscriptionId: Int? = null,
+    ): Long = withContext(Dispatchers.IO) {
         val date = System.currentTimeMillis()
         val fingerprint = MessageFingerprint.of(address, body, date, incoming = false)
         val threadId = findThreadIdBlocking(address)
@@ -289,22 +296,23 @@ class MessageRepository(private val context: Context) {
                 incoming = false,
                 read = true,
                 status = MessageStatus.PENDING,
+                subscriptionId = subscriptionId,
                 fingerprint = fingerprint,
             )
         )
         if (localId == -1L) return@withContext -1L
 
         try {
-            val manager = SmsManager.getDefault()
-            val parts = manager.divideMessage(body)
-            if (parts.size > 1) {
-                manager.sendMultipartTextMessage(address, null, parts, null, null)
-            } else {
-                manager.sendTextMessage(address, null, body, null, null)
-            }
-
+            val sent = SmsSender.send(
+                context = context,
+                address = address,
+                body = body,
+                messageId = localId,
+                subscriptionId = subscriptionId,
+            )
+            check(sent) { "SMS could not be dispatched" }
             dao.updateStatus(localId, MessageStatus.SENT, null)
-            val providerId = insertProviderSent(address, body, date)
+            val providerId = insertProviderSent(address, body, date, subscriptionId)
             if (providerId != null) {
                 val meta = queryProviderMeta(providerId)
                 dao.linkProvider(
@@ -318,6 +326,47 @@ class MessageRepository(private val context: Context) {
             dao.updateStatus(localId, MessageStatus.FAILED, null)
         }
         localId
+    }
+
+    suspend fun markDelivered(messageId: Long) = withContext(Dispatchers.IO) {
+        dao.markDelivered(messageId)
+    }
+
+    suspend fun markSendFailed(messageId: Long, errorCode: Int?) = withContext(Dispatchers.IO) {
+        dao.markFailed(messageId, errorCode)
+    }
+
+    // ---- Scheduled messages -------------------------------------------------
+
+    fun observeScheduled(address: String): Flow<List<ScheduledMessageEntity>> =
+        scheduledDao.observeForAddress(address)
+
+    suspend fun schedule(
+        address: String,
+        body: String,
+        scheduledAt: Long,
+        subscriptionId: Int?,
+    ): Long = withContext(Dispatchers.IO) {
+        scheduledDao.insert(
+            ScheduledMessageEntity(
+                address = address,
+                body = body,
+                scheduledAt = scheduledAt,
+                subscriptionId = subscriptionId,
+            )
+        )
+    }
+
+    suspend fun scheduled(id: Long): ScheduledMessageEntity? = withContext(Dispatchers.IO) {
+        scheduledDao.findById(id)
+    }
+
+    suspend fun allScheduled(): List<ScheduledMessageEntity> = withContext(Dispatchers.IO) {
+        scheduledDao.all()
+    }
+
+    suspend fun deleteScheduled(id: Long) = withContext(Dispatchers.IO) {
+        scheduledDao.deleteById(id)
     }
 
     private suspend fun ensureThread(address: String, threadId: Long) {
@@ -375,7 +424,12 @@ class MessageRepository(private val context: Context) {
         }
     }
 
-    private fun insertProviderSent(address: String, body: String, date: Long): Long? {
+    private fun insertProviderSent(
+        address: String,
+        body: String,
+        date: Long,
+        subscriptionId: Int?,
+    ): Long? {
         val values = ContentValues().apply {
             put(Telephony.Sms.ADDRESS, address)
             put(Telephony.Sms.BODY, body)
@@ -383,6 +437,7 @@ class MessageRepository(private val context: Context) {
             put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
             put(Telephony.Sms.READ, 1)
             put(Telephony.Sms.SEEN, 1)
+            if (subscriptionId != null) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
         }
         return try {
             context.contentResolver

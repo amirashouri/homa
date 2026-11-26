@@ -18,6 +18,8 @@
         tools:ignore="SystemPermissionTypo" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".HomaApplication"
@@ -80,6 +82,25 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </activity>
+
+        <!-- Sent/delivery PendingIntent results for outgoing SMS -->
+        <receiver
+            android:name=".SmsStatusReceiver"
+            android:exported="false" />
+
+        <!-- Alarm target for scheduled sends -->
+        <receiver
+            android:name=".ScheduledSmsReceiver"
+            android:exported="false" />
+
+        <!-- Re-register scheduled-send alarms after a reboot -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- ROLE_SMS component 4: respond via message from headless replies -->
         <service

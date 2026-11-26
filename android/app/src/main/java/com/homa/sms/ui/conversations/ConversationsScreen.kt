@@ -58,11 +58,11 @@ fun ConversationsScreen(
     onOpenThreadByAddress: (String) -> Unit,
     onOpenRules: () -> Unit,
     onOpenArchive: () -> Unit,
+    onNewMessage: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: ConversationsViewModel = viewModel()
     var selectedTab by remember { mutableIntStateOf(0) }
-    var showNewMessage by remember { mutableStateOf(false) }
     var searchActive by remember { mutableStateOf(false) }
     var showListMenu by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
@@ -202,7 +202,7 @@ fun ConversationsScreen(
         },
         floatingActionButton = {
             if (!selectionMode && !searchActive) {
-                FloatingActionButton(onClick = { showNewMessage = true }) {
+                FloatingActionButton(onClick = onNewMessage) {
                     Icon(
                         Icons.Default.Add,
                         contentDescription = stringResource(R.string.new_message),
@@ -300,16 +300,6 @@ fun ConversationsScreen(
                 }
             }
         }
-    }
-
-    if (showNewMessage) {
-        NewMessageDialog(
-            onDismiss = { showNewMessage = false },
-            onOpen = { address ->
-                showNewMessage = false
-                onOpenThreadByAddress(address)
-            },
-        )
     }
 
     if (confirmDeleteAll) {

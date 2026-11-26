@@ -149,7 +149,8 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 > of dropping the message silently. It does not create an in-thread placeholder
 > because the WAP push is not persisted. 7.3.12 is therefore deferred: image,
 > audio and video bubbles require local MMS parts that this build never stores.
-> 7.3.13 is deferred until 7.4.1 adds multi-recipient threads.
+> 7.3.13 remains deferred: group MMS has no offline thread model, and 7.4.1
+> sends to multiple recipients as separate SMS threads.
 >
 > **7.3.4 scope:** URLs, email addresses and phone numbers are linkified and
 > open with the system handler (map links open in a map app). Street-address
@@ -167,20 +168,38 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 - [x] **7.3.10 Message selection and bulk actions** — select multiple messages to delete, copy, or forward
 - [x] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; either display already-downloaded local parts or show a clear “MMS not supported” placeholder and notify instead of silently dropping
 - [ ] **7.3.12 Attachment display** — image/audio/video bubbles, download state, tap-to-open (deferred: no local MMS parts without retrieval; 7.3.11 decision)
-- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (deferred until 7.4.1 adds multi-recipient threads)
+- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (deferred: no offline group MMS threads)
 
 ### 7.4 Composer and sending
 
-- [ ] **7.4.1 Contact picker** — type-ahead contact search, multi-recipient chips, group thread creation; replace the manual address dialog
-- [ ] **7.4.2 Attachment button** — gallery/camera/audio picker and MMS conversion warning (depends on 7.3.11)
-- [ ] **7.4.3 Emoji picker and quick reactions** — system emoji picker plus long-press reactions where supported
-- [ ] **7.4.4 Character counter and encoding** — remaining characters, SMS/MMS conversion prompt, multipart preview
-- [ ] **7.4.5 Dual-SIM support** — SIM selector in the composer and per-message SIM label; replace deprecated `SmsManager.getDefault()`
-- [ ] **7.4.6 Delivery reports** — sent/delivered PendingIntents, failure reasons, retry
-- [ ] **7.4.7 Draft persistence** — auto-save per conversation, restore on reopen, clear on send
-- [ ] **7.4.8 IME send action** — keyboard send/done action, keyboard-aware insets, optional Enter-to-send
-- [ ] **7.4.9 Prefill from shares and links** — `sms:`/`smsto:` `?body=`, `EXTRA_TEXT`, `sms_body`; persist messages sent through `HeadlessSmsSendService`
-- [ ] **7.4.10 Scheduled messages** — date/time picker, AlarmManager/WorkManager delivery, cancel/edit pending sends
+> **7.4 complete except 7.4.2 (2026-11-26):** the address dialog was replaced
+> by a type-ahead contact picker with removable chips and arbitrary-number
+> entry. Multi-recipient sends are individual SMS messages; group MMS thread
+> creation is deferred because MMS retrieval is outside the offline scope.
+> The thread composer now persists drafts, supports the keyboard send action,
+> shows an SMS encoding/segment counter with details, inserts emoji through
+> `emoji2-emojipicker`, selects among active SIMs (READ_PHONE_STATE optional),
+> and attaches sent/delivery PendingIntents. Scheduled sends live in Room v4,
+> use AlarmManager (exact when permitted, inexact otherwise), survive reboot,
+> and can be cancelled or edited (cancel + prefill + reschedule).
+>
+> **7.4.2 deferred:** attachments still require MMS storage/retrieval, which
+> conflicts with the no-network decision in 7.3.11.
+> **7.4.3 reactions:** SMS has no reaction model, so only emoji insertion is
+> provided; swipe/long-press reactions are intentionally absent.
+> **7.4.6 scope:** delivery reports update the message row when the carrier
+> sends them; silence leaves the message SENT.
+
+- [x] **7.4.1 Contact picker** — type-ahead contact search, multi-recipient chips, group thread creation; replace the manual address dialog (group MMS creation deferred)
+- [ ] **7.4.2 Attachment button** — gallery/camera/audio picker and MMS conversion warning (deferred: depends on MMS retrieval; 7.3.11 decision)
+- [x] **7.4.3 Emoji picker and quick reactions** — system emoji picker plus long-press reactions where supported
+- [x] **7.4.4 Character counter and encoding** — remaining characters, SMS/MMS conversion prompt, multipart preview
+- [x] **7.4.5 Dual-SIM support** — SIM selector in the composer and per-message SIM label; replace deprecated `SmsManager.getDefault()`
+- [x] **7.4.6 Delivery reports** — sent/delivered PendingIntents, failure reasons, retry
+- [x] **7.4.7 Draft persistence** — auto-save per conversation, restore on reopen, clear on send
+- [x] **7.4.8 IME send action** — keyboard send/done action, keyboard-aware insets, optional Enter-to-send
+- [x] **7.4.9 Prefill from shares and links** — `sms:`/`smsto:` `?body=`, `EXTRA_TEXT`, `sms_body`; persist messages sent through `HeadlessSmsSendService`
+- [x] **7.4.10 Scheduled messages** — date/time picker, AlarmManager/WorkManager delivery, cancel/edit pending sends
 
 ### 7.5 Notifications
 

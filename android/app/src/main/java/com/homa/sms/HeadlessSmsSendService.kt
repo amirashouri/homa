@@ -3,7 +3,11 @@ package com.homa.sms
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.telephony.SmsManager
+import com.homa.sms.data.MessageRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** ROLE_SMS component 4: RESPOND_VIA_MESSAGE from headless reply notifications. */
 class HeadlessSmsSendService : Service() {
@@ -11,24 +15,35 @@ class HeadlessSmsSendService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val address = intent?.data?.schemeSpecificPart
+        val targets = intent?.data?.schemeSpecificPart
+            ?.substringBefore('?')
+            ?.split(',', ';')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
         val body = intent?.getStringExtra(Intent.EXTRA_TEXT)
+            ?: intent?.getStringExtra("sms_body")
 
-        if (!address.isNullOrBlank() && !body.isNullOrBlank()) {
-            try {
-                val manager = SmsManager.getDefault()
-                val parts = manager.divideMessage(body)
-                if (parts.size > 1) {
-                    manager.sendMultipartTextMessage(address, null, parts, null, null)
-                } else {
-                    manager.sendTextMessage(address, null, body, null, null)
+        if (targets.isNotEmpty() && !body.isNullOrBlank()) {
+            val appContext = applicationContext
+            scope.launch {
+                try {
+                    val repository = MessageRepository(appContext)
+                    targets.forEach { address ->
+                        repository.send(address, body)
+                    }
+                } finally {
+                    stopSelf(startId)
                 }
-            } catch (_: Exception) {
-                // Invalid destination or no SMS permission.
             }
+        } else {
+            stopSelf(startId)
         }
 
-        stopSelf(startId)
         return START_NOT_STICKY
+    }
+
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

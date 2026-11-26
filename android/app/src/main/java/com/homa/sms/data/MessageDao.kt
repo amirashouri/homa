@@ -133,6 +133,18 @@ interface MessageDao {
     suspend fun updateStatus(id: Long, status: String, errorCode: Int?)
 
     @Query(
+        "UPDATE messages SET status = 'DELIVERED', errorCode = NULL " +
+            "WHERE id = :id AND status IN ('PENDING', 'SENT')"
+    )
+    suspend fun markDelivered(id: Long)
+
+    @Query(
+        "UPDATE messages SET status = 'FAILED', errorCode = :errorCode " +
+            "WHERE id = :id AND status != 'DELIVERED'"
+    )
+    suspend fun markFailed(id: Long, errorCode: Int?)
+
+    @Query(
         "UPDATE messages SET providerId = :providerId, threadId = :threadId, " +
             "subscriptionId = :subscriptionId WHERE id = :id"
     )

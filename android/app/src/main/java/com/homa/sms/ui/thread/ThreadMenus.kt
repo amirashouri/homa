@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,10 +45,12 @@ fun ThreadOverflowMenu(
     muted: Boolean,
     blocked: Boolean,
     isSpam: Boolean,
+    scheduledCount: Int,
     onDismiss: () -> Unit,
     onCall: () -> Unit,
     onContact: () -> Unit,
     onPeople: () -> Unit,
+    onScheduled: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleBlock: () -> Unit,
     onArchive: () -> Unit,
@@ -59,6 +62,15 @@ fun ThreadOverflowMenu(
         MenuItem(Icons.Default.Call, stringResource(R.string.call), onCall)
         MenuItem(Icons.Default.PersonAdd, stringResource(R.string.add_or_edit_contact), onContact)
         MenuItem(Icons.Default.People, stringResource(R.string.people_options), onPeople)
+        MenuItem(
+            Icons.Default.Schedule,
+            if (scheduledCount > 0) {
+                stringResource(R.string.scheduled_messages_count, scheduledCount)
+            } else {
+                stringResource(R.string.scheduled_messages)
+            },
+            onScheduled,
+        )
         MenuItem(
             if (muted) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
             stringResource(if (muted) R.string.unmute else R.string.mute),
