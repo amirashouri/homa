@@ -128,9 +128,15 @@ open ios/Homa.xcodeproj                    # Xcode
 CI (`.github/workflows/`) runs only on tag creation, not on pushes/PRs:
 - `ios-core.yml` (macOS) builds `HomaCore.xcframework` and attaches it to the tag release.
 - `android-release.yml` (Ubuntu, JDK 25 + cargo-ndk) builds the native libs, runs
-  `scripts/build_android.sh`, assembles the debug APK and attaches it to the
-  same release. The APK is debug-signed; add a keystore before shipping a
-  production build.
+  `scripts/build_android.sh`, then assembles an APK and attaches it to the same
+  release. If the repository secrets `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`
+  are set it builds a signed release APK; otherwise it falls back to the
+  debug-signed APK.
+
+Release signing is supplied through `HOMA_KEYSTORE_FILE`, `HOMA_KEYSTORE_PASSWORD`,
+`HOMA_KEY_ALIAS` and `HOMA_KEY_PASSWORD` env vars (see `android/app/build.gradle.kts`);
+keystores are git-ignored. Without them `assembleRelease` stays unsigned.
 
 Toolchain notes:
 - Android: AGP 9.5.2, Gradle 9.6, Java 25, built-in Kotlin (do **not** apply

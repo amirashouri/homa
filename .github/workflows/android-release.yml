@@ -57,20 +57,40 @@ jobs:
       - name: Build native libraries and Kotlin bindings
         run: ./scripts/build_android.sh
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --console=plain
-
-      - name: Name APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk \
-            "homa-${GITHUB_REF_NAME}-debug.apk"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            : "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD secret is missing}"
+            : "${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS secret is missing}"
+            : "${ANDROID_KEY_PASSWORD:?ANDROID_KEY_PASSWORD secret is missing}"
+            KEYSTORE="$RUNNER_TEMP/homa-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            export HOMA_KEYSTORE_FILE="$KEYSTORE"
+            export HOMA_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+            export HOMA_KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            export HOMA_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+            ./gradlew assembleRelease --no-daemon --console=plain
+            APK=app/build/outputs/apk/release/app-release.apk
+            VARIANT=release
+          else
+            echo "Release keystore secrets are not configured; building the debug APK."
+            ./gradlew assembleDebug --no-daemon --console=plain
+            APK=app/build/outputs/apk/debug/app-debug.apk
+            VARIANT=debug
+          fi
+          cp "$APK" "../homa-${GITHUB_REF_NAME}-${VARIANT}.apk"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
           name: homa-apk
-          path: homa-*-debug.apk
+          path: homa-*-*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -79,10 +99,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          APK="$(ls homa-${GITHUB_REF_NAME}-release.apk homa-${GITHUB_REF_NAME}-debug.apk 2>/dev/null | head -1)"
+          if [ -z "$APK" ]; then
+            echo "No APK found to publish" >&2
+            exit 1
+          fi
           # The iOS workflow may create the same tag release concurrently.
-          if ! gh release create "$GITHUB_REF_NAME" "homa-${GITHUB_REF_NAME}-debug.apk" \
+          if ! gh release create "$GITHUB_REF_NAME" "$APK" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --verify-tag; then
-            gh release upload "$GITHUB_REF_NAME" "homa-${GITHUB_REF_NAME}-debug.apk" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
           fi

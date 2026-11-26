@@ -11,6 +11,22 @@ java {
     }
 }
 
+val releaseKeystore = System.getenv("HOMA_KEYSTORE_FILE")
+val releaseKeystorePassword = System.getenv("HOMA_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("HOMA_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("HOMA_KEY_PASSWORD")
+val hasReleaseSigning = !releaseKeystore.isNullOrBlank()
+if (hasReleaseSigning &&
+    (releaseKeystorePassword.isNullOrBlank() ||
+        releaseKeyAlias.isNullOrBlank() ||
+        releaseKeyPassword.isNullOrBlank())
+) {
+    throw GradleException(
+        "HOMA_KEYSTORE_FILE is set but one of HOMA_KEYSTORE_PASSWORD, HOMA_KEY_ALIAS " +
+            "or HOMA_KEY_PASSWORD is missing"
+    )
+}
+
 android {
     namespace = "com.homa.sms"
     compileSdk {
@@ -30,6 +46,28 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_25
         targetCompatibility = JavaVersion.VERSION_25
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystore!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Signed only when the release keystore is supplied; CI can then
+            // publish an installable release APK instead of the debug one.
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {

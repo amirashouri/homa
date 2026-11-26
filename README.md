@@ -78,7 +78,7 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. گردش‌کارهای CI فقط هنگام ساخت یک تگ جدید اجرا می‌شوند: **iOS core** فایل xcframework و **Android release** یک APK دیباگ (همراه با `jniLibs`) می‌سازد و هر دو را به Release همان تگ پیوست می‌کند.
+`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. گردش‌کارهای CI فقط هنگام ساخت یک تگ جدید اجرا می‌شوند: **iOS core** فایل xcframework و **Android release** یک APK (همراه با `jniLibs`) می‌سازد و هر دو را به Release همان تگ پیوست می‌کند. اگر Secretهای `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD` تنظیم شده باشند، APK امضاشدهٔ release ساخته می‌شود؛ در غیر این صورت APK دیباگ.
 
 سپس:
 
@@ -183,7 +183,7 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds a debug APK (with `jniLibs`), and both are attached to that tag's GitHub Release.
+`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds an APK (with `jniLibs`), and both are attached to that tag's GitHub Release. If the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets are set, the workflow produces a signed release APK; otherwise it falls back to the debug-signed APK.
 
 Then:
 
