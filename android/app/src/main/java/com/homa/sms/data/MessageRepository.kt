@@ -16,15 +16,6 @@ class MessageRepository(private val context: Context) {
     private val dao = HomaDatabase.get(context).messageDao()
     private val threadDao = HomaDatabase.get(context).threadDao()
 
-    fun pagingInbox(): PagingSource<Int, ConversationRow> =
-        pagingConversations(isSpam = false, archived = false, query = "")
-
-    fun pagingSpam(): PagingSource<Int, ConversationRow> =
-        pagingConversations(isSpam = true, archived = false, query = "")
-
-    fun pagingArchived(): PagingSource<Int, ConversationRow> =
-        pagingConversations(isSpam = null, archived = true, query = "")
-
     fun pagingConversations(
         isSpam: Boolean?,
         archived: Boolean,
@@ -132,10 +123,6 @@ class MessageRepository(private val context: Context) {
 
     suspend fun deleteAll(isSpam: Boolean) = withContext(Dispatchers.IO) {
         deleteConversations(dao.addresses(isSpam))
-    }
-
-    suspend fun unarchive(address: String) = withContext(Dispatchers.IO) {
-        threadDao.setArchivedForAddress(address, false)
     }
 
     suspend fun findThreadId(address: String): Long = withContext(Dispatchers.IO) {

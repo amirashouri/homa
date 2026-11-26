@@ -1,7 +1,5 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.rules
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,23 +10,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -43,11 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.homa.sms.R
 import uniffi.homa_core.ContentRule
-import uniffi.homa_core.SenderMatchType
 import uniffi.homa_core.SenderRule
 import java.util.UUID
 
-private enum class AddTarget { WHITE_SENDER, BLACK_SENDER, WHITE_CONTENT, BLACK_CONTENT }
+internal enum class AddTarget { WHITE_SENDER, BLACK_SENDER, WHITE_CONTENT, BLACK_CONTENT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,7 +56,7 @@ fun FilterRulesScreen(onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Default.ArrowBack,
+                            Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
                         )
                     }
@@ -182,7 +175,6 @@ fun FilterRulesScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RuleListCard(
     title: String,
@@ -211,7 +203,6 @@ private fun RuleListCard(
             }
             entries.forEachIndexed { index, entry ->
                 ListItem(
-                    headlineContent = { Text(entry) },
                     trailingContent = {
                         IconButton(onClick = { onDelete(index) }) {
                             Icon(
@@ -220,85 +211,11 @@ private fun RuleListCard(
                             )
                         }
                     },
-                )
+                ) {
+                    Text(entry)
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddRuleDialog(
-    target: AddTarget,
-    onDismiss: () -> Unit,
-    onConfirm: (String, SenderMatchType) -> Unit,
-) {
-    var pattern by remember { mutableStateOf("") }
-    var matchType by remember { mutableStateOf(SenderMatchType.EXACT) }
-    val isSender = target == AddTarget.WHITE_SENDER || target == AddTarget.BLACK_SENDER
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                if (isSender) stringResource(R.string.add_sender)
-                else stringResource(R.string.add_template),
-            )
-        },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = pattern,
-                    onValueChange = { pattern = it },
-                    label = {
-                        Text(
-                            if (isSender) stringResource(R.string.sender_pattern)
-                            else stringResource(R.string.template_hint),
-                        )
-                    },
-                    singleLine = true,
-                )
-                if (isSender) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(SenderMatchType.EXACT, SenderMatchType.CONTAINS, SenderMatchType.STARTS_WITH)
-                            .forEach { type ->
-                                FilterChip(
-                                    selected = matchType == type,
-                                    onClick = { matchType = type },
-                                    label = {
-                                        Text(
-                                            when (type) {
-                                                SenderMatchType.EXACT -> stringResource(R.string.exact)
-                                                SenderMatchType.CONTAINS -> stringResource(R.string.contains)
-                                                SenderMatchType.STARTS_WITH -> stringResource(R.string.starts_with)
-                                            },
-                                        )
-                                    },
-                                )
-                            }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (pattern.isNotBlank()) {
-                    onConfirm(pattern.trim(), matchType)
-                    onDismiss()
-                }
-            }) {
-                Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
 }

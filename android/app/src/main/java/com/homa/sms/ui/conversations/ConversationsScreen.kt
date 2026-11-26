@@ -1,0 +1,392 @@
+package com.homa.sms.ui.conversations
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.homa.sms.R
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConversationsScreen(
+    onOpenThread: (Long) -> Unit,
+    onOpenThreadByAddress: (String) -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenArchive: () -> Unit,
+) {
+    val context = LocalContext.current
+    val viewModel: ConversationsViewModel = viewModel()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showNewMessage by remember { mutableStateOf(false) }
+    var searchActive by remember { mutableStateOf(false) }
+    var showListMenu by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    val selected = remember { mutableStateMapOf<String, Conversation>() }
+    val selectionMode = selected.isNotEmpty()
+
+    val inbox = viewModel.inbox.collectAsLazyPagingItems()
+    val spam = viewModel.spam.collectAsLazyPagingItems()
+    val conversations = if (selectedTab == 0) inbox else spam
+    val isSpamTab = selectedTab == 1
+
+    val isDefault by viewModel.isDefault.collectAsState()
+    val refreshing by viewModel.refreshing.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val recentSearches by viewModel.recentSearches.collectAsState()
+    val inboxUnread by viewModel.inboxUnread.collectAsState()
+    val spamConversations by viewModel.spamConversations.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.undo)
+    val archivedMessage = stringResource(R.string.conversation_archived)
+    val deletedMessage = stringResource(R.string.conversation_deleted)
+    val mutedMessage = stringResource(R.string.conversation_muted)
+
+    fun showUndo(message: String, onUndo: () -> Unit) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = undoLabel,
+                withDismissAction = false,
+            )
+            if (result == SnackbarResult.ActionPerformed) onUndo()
+        }
+    }
+
+    fun clearSelection() = selected.clear()
+
+    fun toggleSelection(conversation: Conversation) {
+        if (selected.containsKey(conversation.address)) {
+            selected.remove(conversation.address)
+        } else {
+            selected[conversation.address] = conversation
+        }
+    }
+
+    fun open(conversation: Conversation) {
+        viewModel.openConversation(conversation)
+        if (conversation.threadId > 0) {
+            onOpenThread(conversation.threadId)
+        } else {
+            onOpenThreadByAddress(conversation.address)
+        }
+    }
+
+    val roleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshDefaultState()
+        viewModel.syncNow()
+    }
+
+    BackHandler(enabled = selectionMode || searchActive) {
+        if (selectionMode) {
+            clearSelection()
+        } else {
+            searchActive = false
+            viewModel.clearSearch()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            when {
+                selectionMode -> SelectionTopBar(
+                    count = selected.size,
+                    isSpamTab = isSpamTab,
+                    onClose = { clearSelection() },
+                    onMarkRead = {
+                        viewModel.markAllRead(selected.values.toList())
+                        clearSelection()
+                    },
+                    onMarkUnread = {
+                        viewModel.markAllUnread(selected.values.toList())
+                        clearSelection()
+                    },
+                    onArchive = {
+                        viewModel.archiveAll(selected.values.toList(), archived = true)
+                        clearSelection()
+                    },
+                    onMute = {
+                        val targets = selected.values.toList()
+                        viewModel.muteAll(targets, muted = true)
+                        clearSelection()
+                        showUndo(mutedMessage) {
+                            viewModel.muteAll(targets, muted = false)
+                        }
+                    },
+                    onBlock = {
+                        viewModel.blockSenders(selected.values.toList())
+                        clearSelection()
+                    },
+                    onMove = {
+                        viewModel.setSpam(selected.values.toList(), isSpam = !isSpamTab)
+                        clearSelection()
+                    },
+                    onDelete = {
+                        viewModel.deleteWithUndo(selected.values.toList())
+                        clearSelection()
+                        showUndo(deletedMessage) { viewModel.undoDelete() }
+                    },
+                )
+
+                searchActive -> SearchTopBar(
+                    query = searchQuery,
+                    onQueryChange = viewModel::setSearchQuery,
+                    onSearch = viewModel::submitSearch,
+                    onClose = {
+                        searchActive = false
+                        viewModel.clearSearch()
+                    },
+                )
+
+                else -> ConversationTopBar(
+                    isSpamTab = isSpamTab,
+                    menuExpanded = showListMenu,
+                    onMenuExpandedChange = { showListMenu = it },
+                    onSearch = { searchActive = true },
+                    onMarkAllRead = { viewModel.markAllRead(isSpamTab) },
+                    onOpenArchive = onOpenArchive,
+                    onDeleteAll = { confirmDeleteAll = true },
+                    onOpenRules = onOpenRules,
+                )
+            }
+        },
+        floatingActionButton = {
+            if (!selectionMode && !searchActive) {
+                FloatingActionButton(onClick = { showNewMessage = true }) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(R.string.new_message),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (!isDefault) {
+                DefaultSmsCard(
+                    onRequestRole = {
+                        val intent = viewModel.createDefaultRoleIntent()
+                        if (intent != null) {
+                            roleLauncher.launch(intent)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "RoleManager unavailable",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                )
+            }
+
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = {
+                        selectedTab = 0
+                        clearSelection()
+                    },
+                    text = { TabLabel(stringResource(R.string.tab_inbox), inboxUnread) },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = {
+                        selectedTab = 1
+                        clearSelection()
+                    },
+                    text = {
+                        TabLabel(
+                            stringResource(R.string.tab_spam),
+                            badgeCount = spamConversations,
+                        )
+                    },
+                )
+            }
+
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) {
+                if (searchActive && searchQuery.isBlank()) {
+                    RecentSearchesPanel(
+                        recent = recentSearches,
+                        onSelect = viewModel::useRecentSearch,
+                    )
+                } else {
+                    ConversationList(
+                        conversations = conversations,
+                        selected = selected,
+                        isSpamTab = isSpamTab,
+                        searching = searchActive && searchQuery.isNotBlank(),
+                        onToggleSelection = ::toggleSelection,
+                        onOpen = ::open,
+                        onArchive = { conversation ->
+                            viewModel.setArchived(conversation, archived = true)
+                            showUndo(archivedMessage) {
+                                viewModel.setArchived(conversation, archived = false)
+                            }
+                        },
+                        onDelete = { conversation ->
+                            viewModel.deleteWithUndo(listOf(conversation))
+                            showUndo(deletedMessage) { viewModel.undoDelete() }
+                        },
+                        onNotSpam = { conversation ->
+                            viewModel.unspamAndWhitelist(conversation.address)
+                        },
+                        onBlock = { conversation ->
+                            viewModel.blockSender(conversation.address, conversation.threadId)
+                        },
+                        onMarkRead = viewModel::markRead,
+                        onMarkUnread = viewModel::markUnread,
+                        onTogglePin = viewModel::togglePinned,
+                        onToggleMute = viewModel::toggleMuted,
+                        onGoToInbox = {
+                            selectedTab = 0
+                            clearSelection()
+                        },
+                        onClearSearch = viewModel::clearSearch,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showNewMessage) {
+        NewMessageDialog(
+            onDismiss = { showNewMessage = false },
+            onOpen = { address ->
+                showNewMessage = false
+                onOpenThreadByAddress(address)
+            },
+        )
+    }
+
+    if (confirmDeleteAll) {
+        DeleteAllDialog(
+            isSpamTab = isSpamTab,
+            onDismiss = { confirmDeleteAll = false },
+            onConfirm = {
+                confirmDeleteAll = false
+                if (isSpamTab) viewModel.deleteAllSpam() else viewModel.deleteAllInbox()
+            },
+        )
+    }
+}
+
+@Composable
+private fun DefaultSmsCard(onRequestRole: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.set_default_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.set_default_body),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onRequestRole) {
+                Text(stringResource(R.string.set_default_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAllDialog(
+    isSpamTab: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.confirm_delete_title)) },
+        text = {
+            Text(
+                if (isSpamTab) stringResource(R.string.confirm_delete_spam_body)
+                else stringResource(R.string.confirm_delete_all_body)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.delete))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TabLabel(text: String, badgeCount: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text)
+        if (badgeCount > 0) {
+            Spacer(Modifier.width(6.dp))
+            Badge {
+                Text(if (badgeCount > 99) "99+" else badgeCount.toString())
+            }
+        }
+    }
+}

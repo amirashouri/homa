@@ -1,7 +1,6 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.thread
 
 import android.app.Application
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -22,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,8 +39,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
-import com.homa.sms.data.MessageEntity
-import com.homa.sms.data.MessageStatus
+import com.homa.sms.ui.common.DayHeader
+import com.homa.sms.ui.common.Formatters
+import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -144,80 +141,6 @@ fun ThreadScreen(
                         contentDescription = stringResource(R.string.send),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageBubble(message: MessageEntity) {
-    val outgoing = !message.incoming
-    val bubbleColor = if (outgoing) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
-    val textColor = if (outgoing) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    val statusText = if (outgoing) {
-        when (message.status) {
-            MessageStatus.PENDING -> stringResource(R.string.message_sending)
-            MessageStatus.SENT -> stringResource(R.string.message_sent)
-            MessageStatus.DELIVERED -> stringResource(R.string.message_delivered)
-            MessageStatus.FAILED -> stringResource(R.string.message_failed)
-            else -> null
-        }
-    } else {
-        null
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(bubbleColor, RoundedCornerShape(16.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            if (message.isSpam) {
-                Text(
-                    stringResource(R.string.spam_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Text(
-                message.body,
-                color = textColor,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(
-                modifier = Modifier.align(Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (statusText != null) {
-                    Text(
-                        statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (message.status == MessageStatus.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            textColor.copy(alpha = 0.7f)
-                        },
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    Formatters.time(message.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.7f),
-                )
             }
         }
     }

@@ -1,4 +1,4 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.common
 
 /** Initials shown in the avatar when a sender has no contact photo. */
 object AvatarInitials {

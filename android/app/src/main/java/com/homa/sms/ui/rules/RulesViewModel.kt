@@ -1,4 +1,4 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.rules
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel

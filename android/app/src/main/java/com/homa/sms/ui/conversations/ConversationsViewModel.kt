@@ -1,4 +1,4 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.conversations
 
 import android.app.Application
 import android.app.role.RoleManager
@@ -80,9 +80,6 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     val searchQuery: StateFlow<String> = query
 
     val inboxUnread: StateFlow<Int> = messages.observeUnreadCount(isSpam = false)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-
-    val spamUnread: StateFlow<Int> = messages.observeUnreadCount(isSpam = true)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val spamConversations: StateFlow<Int> = messages.observeSpamConversationCount()
@@ -332,7 +329,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val UNDO_WINDOW_MS = 4_000L
+        private const val UNDO_WINDOW_MS = 4_000L
     }
 }
 

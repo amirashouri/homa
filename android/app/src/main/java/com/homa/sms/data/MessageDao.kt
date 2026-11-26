@@ -147,6 +147,4 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE isSpam = 1")
     suspend fun deleteAllSpam()
 
-    @Query("DELETE FROM messages WHERE id = :id")
-    suspend fun delete(id: Long)
 }

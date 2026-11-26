@@ -1,4 +1,4 @@
-package com.homa.sms.ui
+package com.homa.sms.ui.common
 
 import java.text.SimpleDateFormat
 import java.util.Calendar
