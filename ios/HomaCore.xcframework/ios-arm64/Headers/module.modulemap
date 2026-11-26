@@ -1,4 +1,0 @@
-module homa_coreFFI {
-    header "homa_coreFFI.h"
-    export *
-}

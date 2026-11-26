@@ -77,6 +77,8 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
+`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا آخرین نسخهٔ ساخته‌شده را از خروجی (Artifact) گردش‌کار **iOS core** در GitHub Actions دانلود کنید.
+
 سپس:
 
 - اندروید: پوشهٔ `android/` را در Android Studio باز کنید و اجرا کنید. برای فعال شدن فیلتر، هما را به‌عنوان **اپ پیام پیش‌فرض** انتخاب کنید.
@@ -178,6 +180,8 @@ cd homa_core && cargo test
 # 3. Build native libraries + Swift bindings (iOS)
 ./scripts/build_ios.sh
 ```
+
+`HomaCore.xcframework` is not committed. Generate it with the script above, or download the latest build from the **iOS core** GitHub Actions workflow artifact.
 
 Then:
 
