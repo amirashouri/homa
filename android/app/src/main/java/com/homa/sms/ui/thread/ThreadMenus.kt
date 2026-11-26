@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.MoveToInbox
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
@@ -51,6 +52,7 @@ fun ThreadOverflowMenu(
     onContact: () -> Unit,
     onPeople: () -> Unit,
     onScheduled: () -> Unit,
+    onNotificationSettings: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleBlock: () -> Unit,
     onArchive: () -> Unit,
@@ -75,6 +77,11 @@ fun ThreadOverflowMenu(
             if (muted) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
             stringResource(if (muted) R.string.unmute else R.string.mute),
             onToggleMute,
+        )
+        MenuItem(
+            Icons.Default.Notifications,
+            stringResource(R.string.notification_settings),
+            onNotificationSettings,
         )
         MenuItem(
             if (blocked) Icons.Default.LockOpen else Icons.Default.Block,

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MessageEntity::class, ThreadEntity::class, ScheduledMessageEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class HomaDatabase : RoomDatabase() {
@@ -116,6 +116,20 @@ abstract class HomaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE threads ADD COLUMN notificationSound INTEGER NOT NULL DEFAULT 1"
+                )
+                db.execSQL(
+                    "ALTER TABLE threads ADD COLUMN notificationVibration INTEGER NOT NULL DEFAULT 1"
+                )
+                db.execSQL(
+                    "ALTER TABLE threads ADD COLUMN notificationDndOverride INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun get(context: Context): HomaDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -123,7 +137,7 @@ abstract class HomaDatabase : RoomDatabase() {
                     HomaDatabase::class.java,
                     "homa_messages.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

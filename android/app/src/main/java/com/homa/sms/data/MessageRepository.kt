@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony
 import androidx.paging.PagingSource
+import com.homa.sms.util.Notifications
 import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +63,7 @@ class MessageRepository(private val context: Context) {
         dao.setReadForAddress(address, true)
         threadDao.setUnreadOverrideForAddress(address, null)
         updateProviderRead(address, read = true)
+        Notifications.onThreadRead(context, address)
     }
 
     /**
@@ -86,6 +88,7 @@ class MessageRepository(private val context: Context) {
         } catch (_: Exception) {
             // Provider write is best effort; Room already reflects the change.
         }
+        if (!isSpam) Notifications.clearAll(context)
     }
 
     suspend fun setArchived(address: String, threadId: Long, archived: Boolean) =
@@ -114,6 +117,21 @@ class MessageRepository(private val context: Context) {
     suspend fun unblockAddress(address: String) = withContext(Dispatchers.IO) {
         threadDao.setBlockedForAddress(address, false)
     }
+
+    suspend fun setNotificationSound(address: String, enabled: Boolean) =
+        withContext(Dispatchers.IO) {
+            threadDao.setNotificationSoundForAddress(address, enabled)
+        }
+
+    suspend fun setNotificationVibration(address: String, enabled: Boolean) =
+        withContext(Dispatchers.IO) {
+            threadDao.setNotificationVibrationForAddress(address, enabled)
+        }
+
+    suspend fun setNotificationDndOverride(address: String, enabled: Boolean) =
+        withContext(Dispatchers.IO) {
+            threadDao.setNotificationDndOverrideForAddress(address, enabled)
+        }
 
     suspend fun setStarred(messageId: Long, starred: Boolean) = withContext(Dispatchers.IO) {
         dao.setStarred(messageId, starred)
@@ -176,6 +194,10 @@ class MessageRepository(private val context: Context) {
 
     suspend fun setSpamForAddress(address: String, isSpam: Boolean) = withContext(Dispatchers.IO) {
         dao.setSpamForAddress(address, isSpam)
+        if (isSpam) {
+            Notifications.cancelThread(context, address)
+            Notifications.refreshSummary(context)
+        }
     }
 
     suspend fun unspam(address: String) = withContext(Dispatchers.IO) {
@@ -199,6 +221,8 @@ class MessageRepository(private val context: Context) {
         }
         dao.deleteByAddresses(addresses)
         threadDao.deleteForAddresses(addresses)
+        addresses.forEach { Notifications.cancelThread(context, it) }
+        Notifications.refreshSummary(context)
     }
 
     suspend fun deleteAll(isSpam: Boolean) = withContext(Dispatchers.IO) {

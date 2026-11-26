@@ -19,4 +19,7 @@ data class ThreadEntity(
     @ColumnInfo(defaultValue = "0") val muted: Boolean = false,
     @ColumnInfo(defaultValue = "0") val blocked: Boolean = false,
     val unreadOverride: Boolean? = null,
+    @ColumnInfo(defaultValue = "1") val notificationSound: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val notificationVibration: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val notificationDndOverride: Boolean = false,
 )

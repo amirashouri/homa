@@ -21,6 +21,9 @@ interface ThreadDao {
     @Query("SELECT * FROM threads WHERE address = :address LIMIT 1")
     fun observeForAddress(address: String): Flow<ThreadEntity?>
 
+    @Query("SELECT * FROM threads WHERE address = :address LIMIT 1")
+    suspend fun findForAddress(address: String): ThreadEntity?
+
     // Address-keyed variants: the conversation list groups by address and a
     // provider write failure can leave threadId = 0, so actions must not depend
     // on a single thread id.
@@ -36,6 +39,15 @@ interface ThreadDao {
 
     @Query("UPDATE threads SET blocked = :blocked WHERE address = :address")
     suspend fun setBlockedForAddress(address: String, blocked: Boolean)
+
+    @Query("UPDATE threads SET notificationSound = :enabled WHERE address = :address")
+    suspend fun setNotificationSoundForAddress(address: String, enabled: Boolean)
+
+    @Query("UPDATE threads SET notificationVibration = :enabled WHERE address = :address")
+    suspend fun setNotificationVibrationForAddress(address: String, enabled: Boolean)
+
+    @Query("UPDATE threads SET notificationDndOverride = :enabled WHERE address = :address")
+    suspend fun setNotificationDndOverrideForAddress(address: String, enabled: Boolean)
 
     @Query("UPDATE threads SET unreadOverride = :unreadOverride WHERE address = :address")
     suspend fun setUnreadOverrideForAddress(address: String, unreadOverride: Boolean?)

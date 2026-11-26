@@ -1,55 +1,225 @@
 package com.homa.sms.util
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
 import com.homa.sms.HomaApplication
 import com.homa.sms.MainActivity
+import com.homa.sms.NotificationActionReceiver
 import com.homa.sms.R
+import com.homa.sms.data.HomaDatabase
+import com.homa.sms.data.ThreadEntity
 
 object Notifications {
 
+    const val GROUP_KEY = "com.homa.sms.MESSAGES"
+    const val ACTION_REPLY = "com.homa.sms.action.NOTIFICATION_REPLY"
+    const val ACTION_MARK_READ = "com.homa.sms.action.NOTIFICATION_MARK_READ"
+    const val EXTRA_ADDRESS = "notificationAddress"
+    const val KEY_REPLY = "homaReply"
+
+    private const val SUMMARY_ID = 1_000
+    private const val THREAD_ID_BASE = 10_000
+    private const val MMS_NOTIFICATION_ID = 90_001
+
+    fun areEnabled(context: Context): Boolean =
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+
     /**
-     * Shows an allowed-message notification that opens the matching conversation.
-     *
-     * [threadId] is 0 when the provider write failed, so the sender address is
-     * passed as a fallback and the app opens the thread by address instead of
-     * the conversation list.
+     * Shows a MessagingStyle notification for one conversation, with its local
+     * history, inline reply, mark-read action and a per-conversation channel.
      */
-    fun showAllowed(
+    suspend fun showAllowed(
         context: Context,
         sender: String,
         body: String,
         threadId: Long,
         address: String,
     ) {
-        val openThread = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (threadId > 0) {
-                putExtra("threadId", threadId)
-            } else {
-                putExtra("address", address)
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+
+        val database = HomaDatabase.get(context)
+        val history = database.messageDao()
+            .recentForAddress(address, limit = 10)
+            .sortedBy { it.timestamp }
+        val flags = database.threadDao().findForAddress(address)
+        val muted = flags?.muted == true
+        val channelId = ensureThreadChannel(context, address, sender, flags, muted)
+
+        val senderPerson = personFor(context, sender, address)
+        val me = Person.Builder().setName(context.getString(R.string.me)).build()
+        val style = NotificationCompat.MessagingStyle(me)
+            .setConversationTitle(sender)
+        if (history.isEmpty()) {
+            style.addMessage(body, System.currentTimeMillis(), senderPerson)
+        } else {
+            history.forEach { message ->
+                style.addMessage(
+                    message.body,
+                    message.timestamp,
+                    if (message.incoming) senderPerson else me,
+                )
             }
         }
-        val notificationId = if (threadId > 0) threadId.toInt() else address.hashCode()
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pendingIntent = PendingIntent.getActivity(context, notificationId, openThread, flags)
 
-        val notification = NotificationCompat.Builder(context, HomaApplication.CHANNEL_ID)
+        val notificationId = threadNotificationId(address)
+        val openThread = Intent(context, MainActivity::class.java).apply {
+            this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (threadId > 0) putExtra("threadId", threadId) else putExtra("address", address)
+        }
+        val flagsUpdate = PendingIntent.FLAG_UPDATE_CURRENT
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openThread,
+            flagsUpdate or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val replyIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 2,
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_REPLY
+                putExtra(EXTRA_ADDRESS, address)
+            },
+            flagsUpdate or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyAction = NotificationCompat.Action.Builder(
+            android.R.drawable.ic_menu_send,
+            context.getString(R.string.reply),
+            replyIntent,
+        )
+            .addRemoteInput(
+                RemoteInput.Builder(KEY_REPLY)
+                    .setLabel(context.getString(R.string.reply))
+                    .build()
+            )
+            .build()
+
+        val markReadIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 1,
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_MARK_READ
+                putExtra(EXTRA_ADDRESS, address)
+            },
+            flagsUpdate or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle(sender)
-            .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentText(history.lastOrNull()?.body ?: body)
+            .setStyle(style)
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(
+                if (muted) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH
+            )
+            .setSilent(muted)
+            .setGroup(GROUP_KEY)
+            .setWhen(history.lastOrNull()?.timestamp ?: System.currentTimeMillis())
+            .setShowWhen(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(replyAction)
+            .addAction(
+                android.R.drawable.checkbox_on_background,
+                context.getString(R.string.mark_read),
+                markReadIntent,
+            )
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            manager.notify(notificationId, notification)
         } catch (_: SecurityException) {
-            // Notification permission not granted yet.
+            return
+        }
+        refreshSummary(context)
+    }
+
+    /** Cancels a conversation notification and refreshes the group summary. */
+    suspend fun onThreadRead(context: Context, address: String) {
+        NotificationManagerCompat.from(context).cancel(threadNotificationId(address))
+        refreshSummary(context)
+    }
+
+    fun cancelThread(context: Context, address: String) {
+        NotificationManagerCompat.from(context).cancel(threadNotificationId(address))
+    }
+
+    fun clearAll(context: Context) {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    /**
+     * Rebuilds the grouped summary. Its number drives launcher badges on
+     * launchers that derive badges from active notifications.
+     */
+    suspend fun refreshSummary(context: Context) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) {
+            manager.cancel(SUMMARY_ID)
+            return
+        }
+        val dao = HomaDatabase.get(context).messageDao()
+        val unread = dao.unreadInboxCount()
+        if (unread <= 0) {
+            manager.cancel(SUMMARY_ID)
+            return
+        }
+
+        val recent = dao.recentInbox(limit = 5)
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(context.getString(R.string.notification_group_title))
+        recent.forEach { message ->
+            val name = ContactUtils.displayName(context, message.address) ?: message.address
+            inboxStyle.addLine(
+                "$name: ${message.body.replace('\n', ' ').take(120)}"
+            )
+        }
+
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            SUMMARY_ID,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val summary = NotificationCompat.Builder(context, HomaApplication.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.sym_action_chat)
+            .setContentTitle(context.getString(R.string.notification_group_title))
+            .setContentText(context.getString(R.string.notification_unread_count, unread))
+            .setStyle(inboxStyle)
+            .setNumber(unread)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+            .setContentIntent(contentIntent)
+            .setGroup(GROUP_KEY)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(false)
+            .build()
+
+        try {
+            manager.notify(SUMMARY_ID, summary)
+        } catch (_: SecurityException) {
+            // Notification permission was revoked between the checks.
         }
     }
 
@@ -77,5 +247,74 @@ object Notifications {
         }
     }
 
-    private const val MMS_NOTIFICATION_ID = 90_001
+    private fun ensureThreadChannel(
+        context: Context,
+        address: String,
+        sender: String,
+        flags: ThreadEntity?,
+        muted: Boolean,
+    ): String {
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: return HomaApplication.CHANNEL_ID
+        val sound = flags?.notificationSound ?: true
+        val vibration = flags?.notificationVibration ?: true
+        val dnd = flags?.notificationDndOverride == true &&
+            manager.isNotificationPolicyAccessGranted
+        val variant = buildString {
+            append(if (muted) '1' else '0')
+            append(if (!muted && sound) '1' else '0')
+            append(if (!muted && vibration) '1' else '0')
+            append(if (!muted && dnd) '1' else '0')
+        }
+        val channelId = "homa_thread_${address.hashCode() and 0x7FFFFFFF}_$variant"
+        if (manager.getNotificationChannel(channelId) == null) {
+            val importance = when {
+                muted -> NotificationManager.IMPORTANCE_LOW
+                !sound && !vibration -> NotificationManager.IMPORTANCE_DEFAULT
+                else -> NotificationManager.IMPORTANCE_HIGH
+            }
+            val channel = NotificationChannel(channelId, sender, importance).apply {
+                description = context.getString(
+                    R.string.notification_channel_description,
+                    sender,
+                )
+                setShowBadge(!muted)
+                if (!muted && sound) {
+                    setSound(
+                        Settings.System.DEFAULT_NOTIFICATION_URI,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .build(),
+                    )
+                } else {
+                    setSound(null, null)
+                }
+                val vibrates = !muted && vibration
+                enableVibration(vibrates)
+                if (vibrates) vibrationPattern = longArrayOf(0, 250, 250, 250)
+                if (!muted && dnd) {
+                    runCatching { setBypassDnd(true) }
+                }
+            }
+            manager.createNotificationChannel(channel)
+        }
+        return channelId
+    }
+
+    private fun personFor(context: Context, sender: String, address: String): Person {
+        val builder = Person.Builder().setName(sender)
+        runCatching {
+            ContactUtils.photo(context, address)?.let { bitmap ->
+                builder.setIcon(
+                    IconCompat.createWithBitmap(
+                        Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+                    )
+                )
+            }
+        }
+        return builder.build()
+    }
+
+    private fun threadNotificationId(address: String): Int =
+        THREAD_ID_BASE + (address.hashCode() and 0xFFFF)
 }

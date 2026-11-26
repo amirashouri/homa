@@ -2,6 +2,7 @@ package com.homa.sms.ui.thread
 
 import android.app.Application
 import android.app.DatePickerDialog
+import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -10,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -143,6 +145,7 @@ fun ThreadScreen(
     var emojiOpen by remember { mutableStateOf(false) }
     var infoOpen by remember { mutableStateOf(false) }
     var scheduledOpen by remember { mutableStateOf(false) }
+    var notificationSettingsOpen by remember { mutableStateOf(false) }
     var simMenuOpen by remember { mutableStateOf(false) }
 
     val recipientLabel = ContactUtils.displayName(context, recipient) ?: recipient
@@ -381,6 +384,10 @@ fun ThreadScreen(
                                 onContact = { menuOpen = false; editContact() },
                                 onPeople = { menuOpen = false; peopleOpen = true },
                                 onScheduled = { menuOpen = false; scheduledOpen = true },
+                                onNotificationSettings = {
+                                    menuOpen = false
+                                    notificationSettingsOpen = true
+                                },
                                 onToggleMute = { menuOpen = false; viewModel.toggleMute() },
                                 onToggleBlock = { menuOpen = false; viewModel.toggleBlock() },
                                 onArchive = {
@@ -700,6 +707,28 @@ fun ThreadScreen(
 
     if (infoOpen) {
         MessageInfoDialog(analysis = analysis, onDismiss = { infoOpen = false })
+    }
+
+    if (notificationSettingsOpen) {
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        val dndAllowed = notificationManager?.isNotificationPolicyAccessGranted == true
+        NotificationSettingsSheet(
+            muted = muted,
+            sound = threadFlags?.notificationSound ?: true,
+            vibration = threadFlags?.notificationVibration ?: true,
+            dndOverride = threadFlags?.notificationDndOverride ?: false,
+            dndAllowed = dndAllowed,
+            onDismiss = { notificationSettingsOpen = false },
+            onMuteChanged = viewModel::setMuted,
+            onSoundChanged = viewModel::setNotificationSound,
+            onVibrationChanged = viewModel::setNotificationVibration,
+            onDndChanged = viewModel::setNotificationDndOverride,
+            onOpenDndSettings = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                }
+            },
+        )
     }
 
     if (scheduledOpen) {

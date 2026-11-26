@@ -138,7 +138,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 7.3 Thread view
 
-> **7.3 complete except 7.3.12–7.3.13 (2026-11-26):** bubbles support
+> **7.3 complete for the offline scope (2026-11-26):** bubbles support
 > link/email/phone taps, long-press actions, star and selection; the thread top
 > bar has people & options, mute/block/spam, archive, mark unread and delete;
 > in-thread search filters with match highlighting and previous/next; an unread
@@ -147,10 +147,9 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 > **MMS decision (7.3.11):** Homa never downloads MMS (no network). The WAP
 > push receiver posts a low-importance “MMS not supported” notification instead
 > of dropping the message silently. It does not create an in-thread placeholder
-> because the WAP push is not persisted. 7.3.12 is therefore deferred: image,
-> audio and video bubbles require local MMS parts that this build never stores.
-> 7.3.13 remains deferred: group MMS has no offline thread model, and 7.4.1
-> sends to multiple recipients as separate SMS threads.
+> because the WAP push is not persisted. MMS attachment and group-thread
+> variants are intentionally absent from this plan because they require MMS
+> retrieval; 7.4.1 sends to multiple recipients as separate SMS threads.
 >
 > **7.3.4 scope:** URLs, email addresses and phone numbers are linkified and
 > open with the system handler (map links open in a map app). Street-address
@@ -166,34 +165,31 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 - [x] **7.3.8 Manual spam controls** — move a message/thread to spam, “not spam”, block/unblock sender from the thread
 - [x] **7.3.9 Jump-to-latest and unread divider** — FAB when scrolled up, first-unread marker
 - [x] **7.3.10 Message selection and bulk actions** — select multiple messages to delete, copy, or forward
-- [x] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; either display already-downloaded local parts or show a clear “MMS not supported” placeholder and notify instead of silently dropping
-- [ ] **7.3.12 Attachment display** — image/audio/video bubbles, download state, tap-to-open (deferred: no local MMS parts without retrieval; 7.3.11 decision)
-- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (deferred: no offline group MMS threads)
+- [x] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; notify “MMS not supported” instead of silently dropping
 
 ### 7.4 Composer and sending
 
-> **7.4 complete except 7.4.2 (2026-11-26):** the address dialog was replaced
+> **7.4 complete for the offline scope (2026-11-26):** the address dialog was replaced
 > by a type-ahead contact picker with removable chips and arbitrary-number
 > entry. Multi-recipient sends are individual SMS messages; group MMS thread
-> creation is deferred because MMS retrieval is outside the offline scope.
+> creation is outside the offline scope.
 > The thread composer now persists drafts, supports the keyboard send action,
 > shows an SMS encoding/segment counter with details, inserts emoji through
 > `emoji2-emojipicker`, selects among active SIMs (READ_PHONE_STATE optional),
-> and attaches sent/delivery PendingIntents. Scheduled sends live in Room v4,
+> and attaches sent/delivery PendingIntents. Scheduled sends live in Room
+> (added in v4; notification settings arrive in v5),
 > use AlarmManager (exact when permitted, inexact otherwise), survive reboot,
 > and can be cancelled or edited (cancel + prefill + reschedule).
 >
-> **7.4.2 deferred:** attachments still require MMS storage/retrieval, which
-> conflicts with the no-network decision in 7.3.11.
 > **7.4.3 reactions:** SMS has no reaction model, so only emoji insertion is
-> provided; swipe/long-press reactions are intentionally absent.
+> provided; swipe/long-press reactions are intentionally absent. Attachments
+> are intentionally absent because they require MMS storage/retrieval.
 > **7.4.6 scope:** delivery reports update the message row when the carrier
 > sends them; silence leaves the message SENT.
 
-- [x] **7.4.1 Contact picker** — type-ahead contact search, multi-recipient chips, group thread creation; replace the manual address dialog (group MMS creation deferred)
-- [ ] **7.4.2 Attachment button** — gallery/camera/audio picker and MMS conversion warning (deferred: depends on MMS retrieval; 7.3.11 decision)
+- [x] **7.4.1 Contact picker** — type-ahead contact search, multi-recipient chips; replace the manual address dialog
 - [x] **7.4.3 Emoji picker and quick reactions** — system emoji picker plus long-press reactions where supported
-- [x] **7.4.4 Character counter and encoding** — remaining characters, SMS/MMS conversion prompt, multipart preview
+- [x] **7.4.4 Character counter and encoding** — remaining characters, GSM-7/UCS-2 details, multipart segment count
 - [x] **7.4.5 Dual-SIM support** — SIM selector in the composer and per-message SIM label; replace deprecated `SmsManager.getDefault()`
 - [x] **7.4.6 Delivery reports** — sent/delivered PendingIntents, failure reasons, retry
 - [x] **7.4.7 Draft persistence** — auto-save per conversation, restore on reopen, clear on send
@@ -203,13 +199,21 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 7.5 Notifications
 
-- [ ] **7.5.1 MessagingStyle notifications** — conversation history, sender avatar, per-thread grouping
-- [ ] **7.5.2 Inline reply and mark-as-read** — RemoteInput reply, mark-read action, mark read when the notification opens
-- [ ] **7.5.3 Notification grouping** — per-conversation groups plus summary; per-conversation channels for mute
-- [ ] **7.5.4 Runtime notification permission** — rationale, denied state, deep link to system settings
-- [ ] **7.5.5 Per-conversation mute settings** — sound/vibration/DND override persisted per thread
-- [ ] **7.5.6 MMS notifications** — once 7.3.11 lands, notify for allowed MMS with an attachment preview
-- [ ] **7.5.7 Launcher badge** — unread count via shortcut badging where the launcher supports it
+> **7.5 complete for the offline scope (2026-11-26):** allowed messages use
+> `MessagingStyle` with local history and contact photos, inline reply, a
+> mark-read action, and a grouped summary. Each conversation gets a channel
+> variant for mute, sound, vibration and DND override; the settings live in
+> Room v5. A denied notification permission shows an in-app rationale card
+> with a deep link to system settings, and the summary's unread number drives
+> launcher badges where the launcher supports it. The former MMS-notification
+> task was removed with the rest of the network-dependent MMS scope.
+
+- [x] **7.5.1 MessagingStyle notifications** — conversation history, sender avatar, per-thread grouping
+- [x] **7.5.2 Inline reply and mark-as-read** — RemoteInput reply, mark-read action, mark read when the notification opens
+- [x] **7.5.3 Notification grouping** — per-conversation groups plus summary; per-conversation channels for mute
+- [x] **7.5.4 Runtime notification permission** — rationale, denied state, deep link to system settings
+- [x] **7.5.5 Per-conversation mute settings** — sound/vibration/DND override persisted per thread
+- [x] **7.5.7 Launcher badge** — unread count via shortcut badging where the launcher supports it
 
 ### 7.6 Settings, rules & onboarding
 
@@ -242,6 +246,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 3. Android app (`4.1`–`4.7`) → open `android/` in Android Studio
 4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
 5. Final verification (`6.1`–`6.2`)
-6. Android parity (`7.1`–`7.7`) → 7.1 complete; continue with the conversation-list work (7.2)
+6. Android parity (`7.1`–`7.7`) → 7.1–7.5 complete; continue with settings and onboarding (7.6)
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

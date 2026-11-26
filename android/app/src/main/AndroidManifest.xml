@@ -83,6 +83,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Inline reply / mark-read actions from message notifications -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Sent/delivery PendingIntent results for outgoing SMS -->
         <receiver
             android:name=".SmsStatusReceiver"

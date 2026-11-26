@@ -179,10 +179,31 @@ class ThreadViewModel(
     }
 
     fun toggleMute() {
+        setMuted(threadFlags.value?.muted != true)
+    }
+
+    fun setMuted(muted: Boolean) {
         val address = _recipient.value
         if (address.isBlank()) return
-        val muted = threadFlags.value?.muted == true
-        viewModelScope.launch { repository.setMuted(address, threadId.value, !muted) }
+        viewModelScope.launch { repository.setMuted(address, threadId.value, muted) }
+    }
+
+    fun setNotificationSound(enabled: Boolean) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch { repository.setNotificationSound(address, enabled) }
+    }
+
+    fun setNotificationVibration(enabled: Boolean) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch { repository.setNotificationVibration(address, enabled) }
+    }
+
+    fun setNotificationDndOverride(enabled: Boolean) {
+        val address = _recipient.value
+        if (address.isBlank()) return
+        viewModelScope.launch { repository.setNotificationDndOverride(address, enabled) }
     }
 
     fun toggleBlock() {

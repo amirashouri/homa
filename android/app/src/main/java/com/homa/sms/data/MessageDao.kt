@@ -189,4 +189,19 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE isSpam = 1")
     suspend fun deleteAllSpam()
 
+    @Query(
+        "SELECT * FROM messages WHERE address = :address " +
+            "ORDER BY timestamp DESC, id DESC LIMIT :limit"
+    )
+    suspend fun recentForAddress(address: String, limit: Int): List<MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isSpam = 0")
+    suspend fun unreadInboxCount(): Int
+
+    @Query(
+        "SELECT * FROM messages WHERE incoming = 1 AND isSpam = 0 AND read = 0 " +
+            "ORDER BY timestamp DESC, id DESC LIMIT :limit"
+    )
+    suspend fun recentInbox(limit: Int): List<MessageEntity>
+
 }
