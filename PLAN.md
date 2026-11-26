@@ -1,0 +1,211 @@
+# Homa — Project Plan
+
+**Homa (هما)** — Persian SMS Spam & Ad Blocker
+Root: `/Users/amirreza/Desktop/homa/`
+Bundle IDs: `com.homa.sms` (Android + iOS host), `com.homa.sms.filter` (iOS extension)
+App Group: `group.com.homa.sms`
+
+**Progress: 30 / 88 checklist items complete** (7 phases; Phase 7 adds 65 Android-parity items) — last updated 2026-11-26
+
+Mark a task done by changing `- [ ]` to `- [x]` (and keep the in-app task tracker in sync).
+
+---
+
+## Phase 1 — Scaffold the monorepo
+
+- [x] **1.1 Create Desktop directory tree** — `homa_core/src/bin`, `scripts/`, `android/`, `ios/`
+- [x] **1.2 Add root `.gitignore`** — Rust `target/`, Gradle `.gradle/` + `build/`, Xcode `DerivedData` + `xcuserdata`, `.DS_Store`; keep sources and required native binaries tracked
+
+## Phase 2 — Rust core `homa_core` (UniFFI 0.28)
+
+> `cargo test` was deferred to task 6.1 at planning time; it runs locally (12/12 passing as of 2026-11-26).
+
+- [x] **2.1 Write `Cargo.toml`** — `homa_core`, `crate-type = ["cdylib", "staticlib", "lib"]`, `uniffi` 0.28 with `cli`, `regex` 1.11, `serde` derive, `serde_json`, `thiserror`, `[[bin]] uniffi-bindgen`
+- [x] **2.2 Implement Persian normalizer** — `normalizer.rs`: Arabic Kaf/Yeh/Heh → Persian, Persian + Arabic-Indic digits → ASCII, strip Tatweel `U+0640`, collapse ZWNJ/ZWJ/tabs/newlines/spaces, lowercase Latin, trim; plus `is_alphanumeric_sender`
+- [x] **2.3 Define UniFFI data models** — `uniffi::setup_scaffolding!()`, `FilterVerdict`, `SenderMatchType`, `SenderRule`, `ContentRule`, `FilterConfig` with sensible defaults
+- [x] **2.4 Implement template-to-regex compiler** — normalize template, split on `*`, `regex::escape` segments, join with `.*`, compile rule lists into `RegexSet` for single-pass matching
+- [x] **2.5 Implement `evaluate_sms` + config persistence** — strict priority: whitelist senders → whitelist content → named-sender/blacklist senders → blacklist content → allow; `save_config` / `load_config` via `serde_json`, `FilterError` via `thiserror`
+- [x] **2.6 Add bindgen binary and unit tests** — `src/bin/uniffi-bindgen.rs`; tests for character variants, Tatweel (`تـخـفـیـف` → `تخفیف`), wildcards, named senders, OTP whitelist override
+
+## Phase 3 — Cross-platform build scripts
+
+- [x] **3.1 Write `build_android.sh`** — `cargo ndk` for `arm64-v8a`, `armeabi-v7a`, `x86_64` → `android/app/src/main/jniLibs`; generate Kotlin bindings into `app/src/main/java`
+- [x] **3.2 Write `build_ios.sh`** — build `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `x86_64-apple-ios`; `lipo` simulator slices; generate Swift bindings, rename `homa_coreFFI.modulemap` → `module.modulemap`; `xcodebuild -create-xcframework`
+
+## Phase 4 — Android Default SMS App (`com.homa.sms`)
+
+> UI follows the AOSP Messages pattern: tabbed avatar/snippet/date list, bubble thread view with bottom composer, and Material 3 settings cards. Debug APK verified with `./gradlew assembleDebug` (2026-11-26). Build stack upgraded 2026-11-26: AGP 9.5.2, Gradle 9.6.0, Java 25 toolchain + bytecode target, AGP built-in Kotlin (KGP removed), KSP 2.3.12 / Room 2.8.5, Compose BOM 2026.11.01, Compose compiler plugin 2.3.21.
+
+- [x] **4.1 Set up Gradle Android project** — Compose, Room, `net.java.dev.jna:jna:5.14.0@aar`, Kotlin bindings source set
+- [x] **4.2 Configure `AndroidManifest.xml`** — `READ_SMS`, `RECEIVE_SMS`, `SEND_SMS`, `READ_CONTACTS`, `POST_NOTIFICATIONS`; all four ROLE_SMS components: `SmsReceiver`, `MmsReceiver`, `ComposeSmsActivity`, `HeadlessSmsSendService`
+- [x] **4.3 Implement `SmsReceiver`** — PDU reassembly, contact lookup only for digit-only senders (force Allow), call Rust `evaluateSms`, insert into `Telephony.Sms.Inbox` (mark `READ = 1` for Junk), save Room metadata, notify only on Allow
+- [x] **4.4 Implement Room store** — entity/DAO/database for sender, body, timestamp, thread ID, spam flag, whitelist flag; Inbox/Spam queries and updates
+- [x] **4.5 Implement remaining SMS components** — `MmsReceiver`, `ComposeSmsActivity`, `HeadlessSmsSendService`, `SmsManager` sender and thread-history reader
+- [x] **4.6 Build Compose UI** — default-SMS-app prompt via `RoleManager`; Conversations with Inbox / Spam tabs (unspam + whitelist sender); Thread & Send; Filter Rules with toggles, sender rules (Exact/Contains/StartsWith) and keyword/wildcard rules; Persian defaults `رمز`, `کد تایید`, `تراکنش`, `لغو 11`, `لغو11`, `تخفیف * درصد`
+- [x] **4.7 Apply Homa branding and RTL/LTR support** — app name `هما`, resources/theme, seamless RTL Persian + LTR English rendering
+
+## Phase 5 — iOS app + embedded SMS filter extension
+
+> `project.pbxproj` passes `plutil -lint` and Xcode lists both targets. `scripts/build_ios.sh` has been run: real `homa_core.swift` and `HomaCore.xcframework` are now in place.
+
+- [x] **5.1 Configure Xcode targets and entitlements** — host `Homa` (`com.homa.sms`) + embedded `HomaFilterExtension` (`com.homa.sms.filter`, `com.apple.identitylookup.message-filter`), App Group entitlements for both, link `HomaCore.xcframework` + `homa_core.swift` to both targets
+- [x] **5.2 Implement SwiftUI host app** — full rule management saving `homa_rules.json` via Rust `saveConfig`, live Test SMS Filter sandbox, onboarding to Settings → Messages → Unknown & Spam
+- [x] **5.3 Implement `MessageFilterExtension.swift`** — `ILMessageFilterExtension` + `ILMessageFilterQueryHandling`, read sender/body, resolve App Group config, call `evaluateSms`, return `.junk` / `.allow`, fail open to `.allow`
+- [x] **5.4 Verify zero-network App Store readiness** — no network APIs in either target, identical App Group path, correct bundle IDs and extension point, 100% on-device privacy notes
+
+## Phase 6 — Verify and hand off
+
+- [x] **6.1 Run automated checks** — `cargo test` in `homa_core`, `bash -n` on both build scripts, fix failures
+- [x] **6.2 Deliver handoff notes** — toolchain prerequisites, build order, run instructions
+
+### Verification results (2026-11-26)
+
+- `cargo test`: **12/12 passed**, 0 failed (one unused-import warning fixed)
+- `bash -n` on both build scripts: OK
+- `scripts/build_android.sh`: generated `.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64` + `uniffi/homa_core/homa_core.kt`
+- `scripts/build_ios.sh`: built 3 Rust targets, combined simulator slices with `lipo`, generated `homa_core.swift` + `module.modulemap`, packaged `HomaCore.xcframework` (device + simulator)
+- Generated API names verified against app code on both platforms
+- `plutil -lint` + `xcodebuild -list`: both iOS targets and schemes recognized
+- Swift sources pass `swiftc -parse`
+- Full Xcode build is blocked on this machine by an Xcode 27 Swift-macro plugin-server error (`SwiftUIMacros.StateMacro produced malformed response`), unrelated to project code. Open the project in Xcode to build with a stable toolchain.
+- Gradle build initially blocked (no Gradle/JDK). Resolved 2026-11-26: the Gradle 9.6 wrapper (`android/gradlew`, generated from the cached distribution) plus the Android Studio JBR (JDK 25) build `:app:assembleDebug` successfully, including Room/KSP schema validation.
+- Android build stack upgraded to AGP 9.5.2 / Gradle 9.6.0 / Java 25 (toolchain and bytecode), with built-in Kotlin, KSP, and current Compose BOM/compiler; compiled successfully on 2026-11-26.
+- App icon artwork generated (gold Homa bird on a square emerald tile, no chat-bubble tail): iOS `AppIcon-1024.png`, Android adaptive foreground/background + legacy mipmap densities, and a 512px Play Store icon. Source artwork and `build_icons.py` live under `assets/icon-source/`.
+
+### Generated artifacts
+
+```
+android/app/src/main/jniLibs/arm64-v8a/libhoma_core.so
+android/app/src/main/jniLibs/armeabi-v7a/libhoma_core.so
+android/app/src/main/jniLibs/x86_64/libhoma_core.so
+android/app/src/main/java/uniffi/homa_core/homa_core.kt
+ios/Homa/homa_core.swift
+ios/Homa/module.modulemap
+ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
+```
+
+---
+
+## Phase 7 — Android parity with a native SMS app
+
+> Gap analysis performed 2026-11-26 against AOSP Messages / Google Messages.
+> Baseline today: Inbox/Spam tabs, conversation rows (initials avatar, snippet,
+> time, unread badge), basic thread bubbles, text send, default-role prompt,
+> filter-rule CRUD, contact bypass, and one basic notification.
+>
+> **Scope constraints:** full MMS retrieval needs the carrier MMSC over the
+> network and conflicts with Homa's no-network invariant, so 7.3.11 is an
+> explicit product decision. RCS is out of scope (proprietary, network-based).
+> Work top-down: 7.1 unblocks the UI work, then 7.2–7.5, then 7.6–7.7.
+>
+> **7.1 complete (2026-11-26):** `MessageSync` imports and reconciles the
+> Telephony provider; Room v2 adds thread metadata, status/SIM/error fields and
+> message fingerprints; Paging 3 drives the conversation list and thread; and
+> `threadId = 0` falls back to address-based queries.
+
+### 7.1 Data model, import & sync
+
+- [x] **7.1.1 Import existing SMS** — on first run / role grant, read the Telephony provider into Room (or query it directly) so conversations that predate Homa appear instead of an empty inbox
+- [x] **7.1.2 Sync with the Telephony provider** — reflect messages sent or received by other apps and external deletions; document whether Room or the provider is the source of truth
+- [x] **7.1.3 Add thread metadata** — new `threads` table with `archived`, `pinned`, `muted`, `unreadOverride`, `blocked`; include a Room migration
+- [x] **7.1.4 Add message status and SIM fields** — `status` (pending/sent/delivered/failed), `subscriptionId`, `errorCode`; surface them in the thread
+- [x] **7.1.5 Add indices and pagination** — index `threadId`, `address`, `timestamp`; load conversations and threads with Paging 3 instead of grouping the full table in memory
+- [x] **7.1.6 Fix the `threadId = 0` fallback** — address-based thread loading must never merge unrelated senders when provider writes fail (`observeThread(0)` currently can show the wrong messages)
+- [x] **7.1.7 Deduplicate incoming PDUs** — ignore retried broadcasts and multipart duplicates so a message is not stored twice
+
+### 7.2 Conversation list
+
+> **7.2 complete except 7.2.12 (2026-11-26):** conversation grouping now joins
+> thread metadata, search matches senders and bodies, and swipe/multi-select
+> actions are covered by JVM unit tests for the pure helpers.
+>
+> **Mute placement:** swipe start→end archives and end→start deletes (with
+> undo). Mute lives in the per-row overflow menu and the multi-select toolbar
+> rather than a third swipe direction; the toolbar mute action also has undo.
+
+- [x] **7.2.1 Contact photos** — load real contact avatars with initials fallback; verify RTL clipping
+- [x] **7.2.2 Read/unread lifecycle** — mark read on thread open, bold unread rows, unread divider, explicit mark read/unread, unread counts on tabs
+- [x] **7.2.3 Search** — search conversations and message bodies with recent queries and an empty state (the `search` string resource already exists but is unused)
+- [x] **7.2.4 Swipe actions** — swipe to archive/delete and mute, with undo snackbar
+- [x] **7.2.5 Multi-select mode** — long-press to select; bulk mark read/unread, archive, delete, move to spam/inbox, block
+- [x] **7.2.6 Pin conversations** — pin/unpin to the top with persisted ordering
+- [x] **7.2.7 Archive screen** — archived list, unarchive action, auto-unarchive on a new message
+- [x] **7.2.8 Spam tab parity** — spam count badge, per-conversation “not spam”, “block sender”, “delete all spam”, and an empty-state CTA
+- [x] **7.2.9 Date sections and Jalali dates** — Today/Yesterday/date headers in the list and thread, formatted for Persian (Jalali) locale
+- [x] **7.2.10 Pull-to-refresh and provider observer** — ContentObserver plus manual refresh so external SMS changes appear live
+- [x] **7.2.11 List overflow menu** — mark all read, delete all conversations, settings shortcut
+- [ ] **7.2.12 Optional inbox categories** — Personal / Transactions / OTP / Promotions tabs driven by local rules (Google Messages parity; optional)
+
+### 7.3 Thread view
+
+- [ ] **7.3.1 Day separators and grouped timestamps** — date headers, “today/yesterday”, per-message time only when needed
+- [ ] **7.3.2 Message status UI** — sending/sent/delivered/failed indicators, tap for details, retry failed sends
+- [ ] **7.3.3 Long-press message menu** — copy, forward, share, star, delete, details, select
+- [ ] **7.3.4 Rich text interactions** — clickable links, phone numbers, and addresses; tap to call, map, or email
+- [ ] **7.3.5 Thread overflow menu** — call, add/edit contact, mute, block, archive, delete thread, mark unread, people & options
+- [ ] **7.3.6 People & options sheet** — contact card with call, message, add contact, block, mute
+- [ ] **7.3.7 In-thread search** — query, match highlighting, next/previous navigation
+- [ ] **7.3.8 Manual spam controls** — move a message/thread to spam, “not spam”, block/unblock sender from the thread
+- [ ] **7.3.9 Jump-to-latest and unread divider** — FAB when scrolled up, first-unread marker
+- [ ] **7.3.10 Message selection and bulk actions** — select multiple messages to delete, copy, or forward
+- [ ] **7.3.11 MMS scope decision and graceful handling** — full MMS needs MMSC/network and conflicts with the no-network rule; either display already-downloaded local parts or show a clear “MMS not supported” placeholder and notify instead of silently dropping
+- [ ] **7.3.12 Attachment display** — image/audio/video bubbles, download state, tap-to-open (depends on 7.3.11)
+- [ ] **7.3.13 Group conversation header** — participant list/avatars and per-sender labels for group MMS (depends on 7.4.1)
+
+### 7.4 Composer and sending
+
+- [ ] **7.4.1 Contact picker** — type-ahead contact search, multi-recipient chips, group thread creation; replace the manual address dialog
+- [ ] **7.4.2 Attachment button** — gallery/camera/audio picker and MMS conversion warning (depends on 7.3.11)
+- [ ] **7.4.3 Emoji picker and quick reactions** — system emoji picker plus long-press reactions where supported
+- [ ] **7.4.4 Character counter and encoding** — remaining characters, SMS/MMS conversion prompt, multipart preview
+- [ ] **7.4.5 Dual-SIM support** — SIM selector in the composer and per-message SIM label; replace deprecated `SmsManager.getDefault()`
+- [ ] **7.4.6 Delivery reports** — sent/delivered PendingIntents, failure reasons, retry
+- [ ] **7.4.7 Draft persistence** — auto-save per conversation, restore on reopen, clear on send
+- [ ] **7.4.8 IME send action** — keyboard send/done action, keyboard-aware insets, optional Enter-to-send
+- [ ] **7.4.9 Prefill from shares and links** — `sms:`/`smsto:` `?body=`, `EXTRA_TEXT`, `sms_body`; persist messages sent through `HeadlessSmsSendService`
+- [ ] **7.4.10 Scheduled messages** — date/time picker, AlarmManager/WorkManager delivery, cancel/edit pending sends
+
+### 7.5 Notifications
+
+- [ ] **7.5.1 MessagingStyle notifications** — conversation history, sender avatar, per-thread grouping
+- [ ] **7.5.2 Inline reply and mark-as-read** — RemoteInput reply, mark-read action, mark read when the notification opens
+- [ ] **7.5.3 Notification grouping** — per-conversation groups plus summary; per-conversation channels for mute
+- [ ] **7.5.4 Runtime notification permission** — rationale, denied state, deep link to system settings
+- [ ] **7.5.5 Per-conversation mute settings** — sound/vibration/DND override persisted per thread
+- [ ] **7.5.6 MMS notifications** — once 7.3.11 lands, notify for allowed MMS with an attachment preview
+- [ ] **7.5.7 Launcher badge** — unread count via shortcut badging where the launcher supports it
+
+### 7.6 Settings, rules & onboarding
+
+- [ ] **7.6.1 Settings screen** — theme (system/light/dark), font size, list density, RTL/LTR override
+- [ ] **7.6.2 Live default-app status** — re-check the role on resume, role-loss banner, re-request flow
+- [ ] **7.6.3 Permission onboarding** — rationale screens, per-permission denied recovery, “open app settings” action
+- [ ] **7.6.4 Blocked senders screen** — app-local block list, unblock, block from thread/list; optional system block-list integration where permitted
+- [ ] **7.6.5 Rule editing and validation** — edit existing rules, duplicate detection, invalid-pattern feedback, reorder priority, reset to defaults
+- [ ] **7.6.6 Import/export rules** — versioned JSON via SAF with merge/replace choice
+- [ ] **7.6.7 On-device filter sandbox** — test sender+body against current rules and show which rule matched (parity with iOS `TestFilterView`)
+- [ ] **7.6.8 About and privacy screen** — version, licenses, open-source link, no-network/no-analytics statement
+- [ ] **7.6.9 Backup and retention** — local SMS export, optional auto-delete of old messages, storage usage
+
+### 7.7 Platform integration and polish
+
+- [ ] **7.7.1 Share target and direct share** — accept `text/plain` shares and prefill the composer; direct-share shortcuts for frequent contacts
+- [ ] **7.7.2 App shortcuts and widget** — new message, spam, and search shortcuts; optional unread widget
+- [ ] **7.7.3 Accessibility pass** — content descriptions, 48dp touch targets, TalkBack labels, font scaling, color contrast
+- [ ] **7.7.4 Material You** — dynamic color on Android 12+, consistent dark theme, branded accent fallback
+- [ ] **7.7.5 Feedback and undo** — empty/loading/error states, undo snackbars for delete/archive/spam, send-failure banners
+- [ ] **7.7.6 Performance pass** — Paging 3, indexed queries, off-main-thread grouping, baseline profile
+- [ ] **7.7.7 Test coverage** — Room DAO tests, receiver tests, Compose UI tests for list/thread/rules, plus a regression test for 7.1.6
+
+---
+
+## Build order
+
+1. Rust core (`2.1`–`2.6`) → verify with `cargo test`
+2. Build scripts (`3.1`–`3.2`) → generate bindings and native libraries
+3. Android app (`4.1`–`4.7`) → open `android/` in Android Studio
+4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
+5. Final verification (`6.1`–`6.2`)
+6. Android parity (`7.1`–`7.7`) → 7.1 complete; continue with the conversation-list work (7.2)
+
+**Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

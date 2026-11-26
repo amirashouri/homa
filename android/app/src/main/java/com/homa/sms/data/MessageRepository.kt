@@ -1,0 +1,355 @@
+package com.homa.sms.data
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.provider.Telephony
+import android.telephony.SmsManager
+import androidx.paging.PagingSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import uniffi.homa_core.FilterVerdict
+
+class MessageRepository(private val context: Context) {
+
+    private val dao = HomaDatabase.get(context).messageDao()
+    private val threadDao = HomaDatabase.get(context).threadDao()
+
+    fun pagingInbox(): PagingSource<Int, ConversationRow> =
+        pagingConversations(isSpam = false, archived = false, query = "")
+
+    fun pagingSpam(): PagingSource<Int, ConversationRow> =
+        pagingConversations(isSpam = true, archived = false, query = "")
+
+    fun pagingArchived(): PagingSource<Int, ConversationRow> =
+        pagingConversations(isSpam = null, archived = true, query = "")
+
+    fun pagingConversations(
+        isSpam: Boolean?,
+        archived: Boolean,
+        query: String,
+    ): PagingSource<Int, ConversationRow> = dao.pagingConversations(
+        isSpam = isSpam,
+        archived = if (archived) 1 else 0,
+        query = SearchQuery.likePattern(query),
+    )
+
+    fun observeUnreadCount(isSpam: Boolean): Flow<Int> = dao.observeUnreadCount(isSpam)
+
+    fun observeSpamConversationCount(): Flow<Int> = dao.observeSpamConversationCount()
+
+    fun pagingThread(threadId: Long): PagingSource<Int, MessageEntity> = dao.pagingThread(threadId)
+
+    fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity> =
+        dao.pagingThreadByAddress(address)
+
+    suspend fun syncNow() = MessageSync.sync(context)
+
+    /**
+     * Marks a conversation read locally and in the provider (best effort), and
+     * clears an explicit "mark unread" override.
+     */
+    suspend fun markRead(address: String) = withContext(Dispatchers.IO) {
+        dao.setReadForAddress(address, true)
+        threadDao.setUnreadOverrideForAddress(address, null)
+        updateProviderRead(address, read = true)
+    }
+
+    /**
+     * Manual "mark unread" survives provider sync via the thread override. The
+     * messages and the provider read flags are left alone, so the conversation
+     * shows as unread without inflating the unread count.
+     */
+    suspend fun markUnread(address: String) = withContext(Dispatchers.IO) {
+        threadDao.setUnreadOverrideForAddress(address, true)
+    }
+
+    suspend fun markAllRead(isSpam: Boolean) = withContext(Dispatchers.IO) {
+        dao.markAllRead(isSpam)
+        threadDao.clearUnreadOverrides()
+        try {
+            context.contentResolver.update(
+                Telephony.Sms.CONTENT_URI,
+                ContentValues().apply { put(Telephony.Sms.READ, 1) },
+                "${Telephony.Sms.READ} = 0",
+                null,
+            )
+        } catch (_: Exception) {
+            // Provider write is best effort; Room already reflects the change.
+        }
+    }
+
+    suspend fun setArchived(address: String, threadId: Long, archived: Boolean) =
+        withContext(Dispatchers.IO) {
+            ensureThread(address, threadId)
+            threadDao.setArchivedForAddress(address, archived)
+        }
+
+    suspend fun setPinned(address: String, threadId: Long, pinned: Boolean) =
+        withContext(Dispatchers.IO) {
+            ensureThread(address, threadId)
+            threadDao.setPinnedForAddress(address, pinned)
+        }
+
+    suspend fun setMuted(address: String, threadId: Long, muted: Boolean) =
+        withContext(Dispatchers.IO) {
+            ensureThread(address, threadId)
+            threadDao.setMutedForAddress(address, muted)
+        }
+
+    suspend fun blockAddress(address: String, threadId: Long) = withContext(Dispatchers.IO) {
+        ensureThread(address, threadId)
+        threadDao.setBlockedForAddress(address, true)
+    }
+
+    suspend fun setSpamForAddress(address: String, isSpam: Boolean) = withContext(Dispatchers.IO) {
+        dao.setSpamForAddress(address, isSpam)
+    }
+
+    suspend fun unspam(address: String) = withContext(Dispatchers.IO) {
+        dao.unspamSender(address)
+    }
+
+    /** Deletes the conversation's provider rows, then Homa's local copy. */
+    suspend fun deleteConversations(addresses: List<String>) = withContext(Dispatchers.IO) {
+        if (addresses.isEmpty()) return@withContext
+        val providerIds = dao.providerIdsForAddresses(addresses)
+        for (providerId in providerIds) {
+            try {
+                context.contentResolver.delete(
+                    ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, providerId),
+                    null,
+                    null,
+                )
+            } catch (_: Exception) {
+                // Continue: local deletion still hides it from Homa.
+            }
+        }
+        dao.deleteByAddresses(addresses)
+        threadDao.deleteForAddresses(addresses)
+    }
+
+    suspend fun deleteAll(isSpam: Boolean) = withContext(Dispatchers.IO) {
+        deleteConversations(dao.addresses(isSpam))
+    }
+
+    suspend fun unarchive(address: String) = withContext(Dispatchers.IO) {
+        threadDao.setArchivedForAddress(address, false)
+    }
+
+    suspend fun findThreadId(address: String): Long = withContext(Dispatchers.IO) {
+        findThreadIdBlocking(address)
+    }
+
+    suspend fun addressForThread(threadId: Long): String? = withContext(Dispatchers.IO) {
+        if (threadId <= 0) return@withContext null
+        val fromProvider = try {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms.ADDRESS),
+                "${Telephony.Sms.THREAD_ID}=?",
+                arrayOf(threadId.toString()),
+                "${Telephony.Sms.DATE} DESC",
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        fromProvider ?: dao.addressForThread(threadId)
+    }
+
+    /**
+     * Stores an incoming SMS. Room is written first so a provider failure still
+     * leaves the message visible; the provider row is linked afterwards.
+     * Returns false when the fingerprint already exists (retried PDU).
+     */
+    suspend fun insertReceived(
+        address: String,
+        body: String,
+        date: Long,
+        verdict: FilterVerdict,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val junk = verdict == FilterVerdict.JUNK
+        val fingerprint = MessageFingerprint.of(address, body, date, incoming = true)
+        if (dao.findByFingerprint(fingerprint) != null) return@withContext false
+
+        val threadId = findThreadIdBlocking(address)
+        val localId = dao.insert(
+            MessageEntity(
+                threadId = threadId,
+                address = address,
+                body = body,
+                timestamp = date,
+                isSpam = junk,
+                incoming = true,
+                read = junk,
+                status = MessageStatus.RECEIVED,
+                fingerprint = fingerprint,
+            )
+        )
+        if (localId == -1L) return@withContext false
+
+        // A new allowed message brings an archived conversation back to the inbox.
+        if (!junk) threadDao.setArchivedForAddress(address, false)
+
+        val providerId = insertProviderInbox(address, body, date, junk)
+        if (providerId != null) {
+            val meta = queryProviderMeta(providerId)
+            dao.linkProvider(
+                id = localId,
+                providerId = providerId,
+                threadId = meta?.threadId?.takeIf { it > 0 } ?: threadId,
+                subscriptionId = meta?.subscriptionId,
+            )
+        }
+        true
+    }
+
+    /**
+     * Persists an outgoing message as PENDING, sends it, then records the
+     * provider row and marks it SENT/FAILED. Delivery reports arrive in 7.4.6.
+     */
+    suspend fun send(address: String, body: String): Long = withContext(Dispatchers.IO) {
+        val date = System.currentTimeMillis()
+        val fingerprint = MessageFingerprint.of(address, body, date, incoming = false)
+        val threadId = findThreadIdBlocking(address)
+        val localId = dao.insert(
+            MessageEntity(
+                threadId = threadId,
+                address = address,
+                body = body,
+                timestamp = date,
+                isSpam = false,
+                incoming = false,
+                read = true,
+                status = MessageStatus.PENDING,
+                fingerprint = fingerprint,
+            )
+        )
+        if (localId == -1L) return@withContext -1L
+
+        try {
+            val manager = SmsManager.getDefault()
+            val parts = manager.divideMessage(body)
+            if (parts.size > 1) {
+                manager.sendMultipartTextMessage(address, null, parts, null, null)
+            } else {
+                manager.sendTextMessage(address, null, body, null, null)
+            }
+
+            dao.updateStatus(localId, MessageStatus.SENT, null)
+            val providerId = insertProviderSent(address, body, date)
+            if (providerId != null) {
+                val meta = queryProviderMeta(providerId)
+                dao.linkProvider(
+                    id = localId,
+                    providerId = providerId,
+                    threadId = meta?.threadId?.takeIf { it > 0 } ?: threadId,
+                    subscriptionId = meta?.subscriptionId,
+                )
+            }
+        } catch (_: Exception) {
+            dao.updateStatus(localId, MessageStatus.FAILED, null)
+        }
+        localId
+    }
+
+    private suspend fun ensureThread(address: String, threadId: Long) {
+        if (threadId <= 0) return
+        threadDao.insertIgnore(ThreadEntity(threadId = threadId, address = address))
+        threadDao.updateAddress(threadId, address)
+    }
+
+    private fun updateProviderRead(address: String, read: Boolean) {
+        try {
+            context.contentResolver.update(
+                Telephony.Sms.CONTENT_URI,
+                ContentValues().apply { put(Telephony.Sms.READ, if (read) 1 else 0) },
+                "${Telephony.Sms.ADDRESS}=?",
+                arrayOf(address),
+            )
+        } catch (_: Exception) {
+            // Not the default app (or no write access): Room keeps the state.
+        }
+    }
+
+    private fun findThreadIdBlocking(address: String): Long {
+        if (address.isBlank()) return 0L
+        return try {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms.THREAD_ID),
+                "${Telephony.Sms.ADDRESS}=?",
+                arrayOf(address),
+                "${Telephony.Sms.DATE} DESC",
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            } ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun insertProviderInbox(address: String, body: String, date: Long, junk: Boolean): Long? {
+        val values = ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, address)
+            put(Telephony.Sms.BODY, body)
+            put(Telephony.Sms.DATE, date)
+            put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
+            put(Telephony.Sms.READ, if (junk) 1 else 0)
+            put(Telephony.Sms.SEEN, if (junk) 1 else 0)
+        }
+        return try {
+            context.contentResolver
+                .insert(Telephony.Sms.Inbox.CONTENT_URI, values)
+                ?.lastPathSegment
+                ?.toLongOrNull()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun insertProviderSent(address: String, body: String, date: Long): Long? {
+        val values = ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, address)
+            put(Telephony.Sms.BODY, body)
+            put(Telephony.Sms.DATE, date)
+            put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+            put(Telephony.Sms.READ, 1)
+            put(Telephony.Sms.SEEN, 1)
+        }
+        return try {
+            context.contentResolver
+                .insert(Telephony.Sms.Sent.CONTENT_URI, values)
+                ?.lastPathSegment
+                ?.toLongOrNull()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun queryProviderMeta(providerId: Long): ProviderMeta? {
+        val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, providerId)
+        return try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(Telephony.Sms.THREAD_ID, Telephony.Sms.SUBSCRIPTION_ID),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                ProviderMeta(
+                    threadId = cursor.getLong(0),
+                    subscriptionId = if (cursor.isNull(1)) null else cursor.getInt(1),
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private data class ProviderMeta(val threadId: Long, val subscriptionId: Int?)
+}

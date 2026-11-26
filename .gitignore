@@ -1,0 +1,33 @@
+# -----------------------------------------------------------------------------
+# Homa — root .gitignore
+#
+# Generated Kotlin/Swift bindings and the native libraries under
+# android/app/src/main/jniLibs are intentionally NOT ignored: they are build
+# outputs that the platform projects need in order to compile.
+# -----------------------------------------------------------------------------
+
+# macOS / editor noise
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+
+# Rust
+/homa_core/target/
+**/*.rs.bk
+
+# Gradle / Android Studio
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/.cxx/
+/android/.idea/
+/android/*.iml
+/android/local.properties
+/android/captures/
+
+# Xcode
+/ios/build/
+/ios/DerivedData/
+**/xcuserdata/
+**/*.xcuserstate

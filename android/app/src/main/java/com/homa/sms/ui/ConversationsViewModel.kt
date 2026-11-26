@@ -1,0 +1,351 @@
+package com.homa.sms.ui
+
+import android.app.Application
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.provider.Telephony
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.map as mapPagingData
+import com.homa.sms.data.ConversationRow
+import com.homa.sms.data.MessageRepository
+import com.homa.sms.data.RulesRepository
+import com.homa.sms.data.SearchHistory
+import com.homa.sms.data.effectiveUnread
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import uniffi.homa_core.SenderMatchType
+import uniffi.homa_core.SenderRule
+import java.util.UUID
+
+data class Conversation(
+    val address: String,
+    val snippet: String,
+    val timestamp: Long,
+    val unreadCount: Int,
+    val isSpam: Boolean,
+    val threadId: Long,
+    val pinned: Boolean = false,
+    val muted: Boolean = false,
+    val blocked: Boolean = false,
+    val unread: Boolean = false,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val messages = MessageRepository(app)
+    private val rules = RulesRepository(app)
+    private val searchHistory = SearchHistory(app)
+    private val appContext: Application = app
+
+    /** RoleManager only exists on API 29+; older devices use ACTION_CHANGE_DEFAULT. */
+    private val roleManager: RoleManager? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            app.getSystemService(RoleManager::class.java)
+        } else {
+            null
+        }
+
+    private val query = MutableStateFlow("")
+
+    val inbox: Flow<PagingData<Conversation>> = pager(isSpam = false, archived = false)
+    val spam: Flow<PagingData<Conversation>> = pager(isSpam = true, archived = false)
+    val archived: Flow<PagingData<Conversation>> = pager(isSpam = null, archived = true)
+
+    private val _isDefault = MutableStateFlow(isDefaultSms())
+    val isDefault: StateFlow<Boolean> = _isDefault
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    private val _recentSearches = MutableStateFlow(searchHistory.recent())
+    val recentSearches: StateFlow<List<String>> = _recentSearches
+
+    val searchQuery: StateFlow<String> = query
+
+    val inboxUnread: StateFlow<Int> = messages.observeUnreadCount(isSpam = false)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val spamUnread: StateFlow<Int> = messages.observeUnreadCount(isSpam = true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val spamConversations: StateFlow<Int> = messages.observeSpamConversationCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private var pendingDeleteJob: Job? = null
+    private var pendingDeleteTargets: List<Conversation> = emptyList()
+
+    init {
+        syncNow()
+    }
+
+    fun refreshDefaultState() {
+        _isDefault.value = isDefaultSms()
+    }
+
+    fun createDefaultRoleIntent(): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            roleManager?.createRequestRoleIntent(RoleManager.ROLE_SMS)
+        } else {
+            Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
+                .putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, appContext.packageName)
+        }
+
+    fun syncNow() {
+        viewModelScope.launch { messages.syncNow() }
+    }
+
+    /** Manual pull-to-refresh, with a visible spinner until the sync returns. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                messages.syncNow()
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    // ---- Search -------------------------------------------------------------
+
+    fun setSearchQuery(value: String) {
+        query.value = value
+    }
+
+    fun submitSearch() {
+        val value = query.value
+        if (value.isBlank()) return
+        _recentSearches.value = searchHistory.add(value)
+    }
+
+    fun useRecentSearch(value: String) {
+        query.value = value
+        _recentSearches.value = searchHistory.add(value)
+    }
+
+    fun clearSearch() {
+        query.value = ""
+    }
+
+    // ---- Read state ---------------------------------------------------------
+
+    fun openConversation(conversation: Conversation) {
+        viewModelScope.launch { messages.markRead(conversation.address) }
+    }
+
+    fun markRead(conversation: Conversation) {
+        viewModelScope.launch { messages.markRead(conversation.address) }
+    }
+
+    fun markUnread(conversation: Conversation) {
+        viewModelScope.launch { messages.markUnread(conversation.address) }
+    }
+
+    fun markAllRead(isSpam: Boolean) {
+        viewModelScope.launch { messages.markAllRead(isSpam) }
+    }
+
+    // ---- Thread metadata ----------------------------------------------------
+
+    fun setArchived(conversation: Conversation, archived: Boolean) {
+        viewModelScope.launch {
+            messages.setArchived(conversation.address, conversation.threadId, archived)
+        }
+    }
+
+    fun togglePinned(conversation: Conversation) {
+        viewModelScope.launch {
+            messages.setPinned(conversation.address, conversation.threadId, !conversation.pinned)
+        }
+    }
+
+    fun toggleMuted(conversation: Conversation) {
+        viewModelScope.launch {
+            messages.setMuted(conversation.address, conversation.threadId, !conversation.muted)
+        }
+    }
+
+    fun archiveAll(conversations: List<Conversation>, archived: Boolean = true) {
+        viewModelScope.launch {
+            conversations.forEach {
+                messages.setArchived(it.address, it.threadId, archived)
+            }
+        }
+    }
+
+    fun muteAll(conversations: List<Conversation>, muted: Boolean = true) {
+        viewModelScope.launch {
+            conversations.forEach {
+                messages.setMuted(it.address, it.threadId, muted)
+            }
+        }
+    }
+
+    fun markAllRead(conversations: List<Conversation>) {
+        viewModelScope.launch {
+            conversations.forEach { messages.markRead(it.address) }
+        }
+    }
+
+    fun markAllUnread(conversations: List<Conversation>) {
+        viewModelScope.launch {
+            conversations.forEach { messages.markUnread(it.address) }
+        }
+    }
+
+    fun setSpam(conversations: List<Conversation>, isSpam: Boolean) {
+        viewModelScope.launch {
+            conversations.forEach {
+                messages.setSpamForAddress(it.address, isSpam)
+                // Moving back to the inbox should also stop the filter from
+                // classifying the sender as junk on the next message.
+                if (!isSpam) addSenderRule(it.address, whitelist = true)
+            }
+        }
+    }
+
+    // ---- Spam parity --------------------------------------------------------
+
+    fun unspamAndWhitelist(address: String) = viewModelScope.launch {
+        messages.unspam(address)
+        addSenderRule(address, whitelist = true)
+    }
+
+    fun blockSender(address: String, threadId: Long = 0L) = viewModelScope.launch {
+        messages.blockAddress(address, threadId)
+        addSenderRule(address, whitelist = false)
+    }
+
+    fun blockSenders(conversations: List<Conversation>) = viewModelScope.launch {
+        conversations.forEach { conversation ->
+            messages.blockAddress(conversation.address, conversation.threadId)
+            addSenderRule(conversation.address, whitelist = false)
+        }
+    }
+
+    fun deleteAllSpam() {
+        viewModelScope.launch { messages.deleteAll(isSpam = true) }
+    }
+
+    fun deleteAllInbox() {
+        viewModelScope.launch { messages.deleteAll(isSpam = false) }
+    }
+
+    // ---- Delete with undo ---------------------------------------------------
+
+    /**
+     * Waits for the snackbar window before deleting, so "Undo" can simply
+     * cancel the pending job. A second delete commits the first one.
+     */
+    fun deleteWithUndo(conversations: List<Conversation>) {
+        if (conversations.isEmpty()) return
+        pendingDeleteJob?.let { job ->
+            job.cancel()
+            commitDelete(pendingDeleteTargets)
+        }
+        pendingDeleteTargets = conversations
+        pendingDeleteJob = viewModelScope.launch {
+            delay(UNDO_WINDOW_MS)
+            commitDelete(conversations)
+            pendingDeleteTargets = emptyList()
+            pendingDeleteJob = null
+        }
+    }
+
+    fun undoDelete() {
+        pendingDeleteJob?.cancel()
+        pendingDeleteJob = null
+        pendingDeleteTargets = emptyList()
+    }
+
+    private fun commitDelete(conversations: List<Conversation>) {
+        viewModelScope.launch {
+            messages.deleteConversations(conversations.map { it.address })
+        }
+    }
+
+    // ---- Internals ----------------------------------------------------------
+
+    private suspend fun addSenderRule(address: String, whitelist: Boolean) {
+        runCatching {
+            val current = rules.load()
+            val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
+            if (list.any { it.pattern == address }) return
+            val rule = SenderRule(
+                id = UUID.randomUUID().toString(),
+                pattern = address,
+                matchType = SenderMatchType.EXACT,
+            )
+            rules.save(
+                if (whitelist) {
+                    current.copy(whitelistSenders = list + rule)
+                } else {
+                    current.copy(blacklistSenders = list + rule)
+                }
+            )
+        }
+    }
+
+    private fun pager(
+        isSpam: Boolean?,
+        archived: Boolean,
+    ): Flow<PagingData<Conversation>> =
+        query
+            .flatMapLatest { search ->
+                Pager(
+                    PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
+                ) {
+                    messages.pagingConversations(isSpam, archived, search)
+                }.flow
+            }
+            .map { data -> data.mapPagingData { it.toConversation(isSpam) } }
+            .cachedIn(viewModelScope)
+
+    private fun isDefaultSms(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return roleManager?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        }
+        @Suppress("DEPRECATION")
+        val current = Settings.Secure.getString(
+            appContext.contentResolver,
+            "sms_default_application",
+        )
+        return current == appContext.packageName
+    }
+
+    companion object {
+        const val UNDO_WINDOW_MS = 4_000L
+    }
+}
+
+private fun ConversationRow.toConversation(isSpam: Boolean?): Conversation =
+    Conversation(
+        address = address,
+        snippet = snippet.orEmpty(),
+        timestamp = timestamp,
+        unreadCount = unreadCount,
+        isSpam = isSpam ?: (this.isSpam == 1),
+        threadId = threadId,
+        pinned = pinned == 1,
+        muted = muted == 1,
+        blocked = blocked == 1,
+        unread = effectiveUnread(unreadCount, unreadOverride?.let { it == 1 }),
+    )

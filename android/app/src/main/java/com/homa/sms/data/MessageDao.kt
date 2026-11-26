@@ -1,0 +1,152 @@
+package com.homa.sms.data
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MessageDao {
+
+    /**
+     * Conversation list. Thread flags are joined through the latest thread id
+     * for the address. [query] is a `LIKE` pattern built by [SearchQuery]; a
+     * body match keeps the whole conversation (counts and snippet stay global).
+     */
+    @Query(
+        """
+        SELECT m.address AS address,
+               (SELECT m2.body FROM messages m2
+                WHERE m2.address = m.address
+                  AND (:isSpam IS NULL OR m2.isSpam = :isSpam)
+                ORDER BY m2.timestamp DESC, m2.id DESC LIMIT 1) AS snippet,
+               MAX(m.timestamp) AS timestamp,
+               SUM(CASE WHEN m.read = 0 THEN 1 ELSE 0 END) AS unreadCount,
+               MAX(m.threadId) AS threadId,
+               MAX(m.isSpam) AS isSpam,
+               MAX(CASE WHEN t.pinned = 1 THEN 1 ELSE 0 END) AS pinned,
+               MAX(CASE WHEN t.archived = 1 THEN 1 ELSE 0 END) AS archived,
+               MAX(CASE WHEN t.muted = 1 THEN 1 ELSE 0 END) AS muted,
+               MAX(CASE WHEN t.blocked = 1 THEN 1 ELSE 0 END) AS blocked,
+               MAX(t.unreadOverride) AS unreadOverride
+        FROM messages m
+        LEFT JOIN threads t ON t.threadId = m.threadId
+        WHERE (:isSpam IS NULL OR m.isSpam = :isSpam)
+          AND (
+              m.address LIKE :query ESCAPE '\'
+              OR EXISTS (
+                  SELECT 1 FROM messages m3
+                  WHERE m3.address = m.address AND m3.body LIKE :query ESCAPE '\'
+              )
+          )
+        GROUP BY m.address
+        HAVING MAX(CASE WHEN t.archived = 1 THEN 1 ELSE 0 END) = :archived
+        ORDER BY pinned DESC, MAX(m.timestamp) DESC
+        """
+    )
+    fun pagingConversations(
+        isSpam: Boolean?,
+        archived: Int,
+        query: String,
+    ): PagingSource<Int, ConversationRow>
+
+    @Query("SELECT * FROM messages WHERE threadId = :threadId ORDER BY timestamp DESC, id DESC")
+    fun pagingThread(threadId: Long): PagingSource<Int, MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE address = :address ORDER BY timestamp DESC, id DESC")
+    fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isSpam = :isSpam")
+    fun observeUnreadCount(isSpam: Boolean): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT address) FROM messages WHERE isSpam = 1")
+    fun observeSpamConversationCount(): Flow<Int>
+
+    @Query("SELECT DISTINCT address FROM messages WHERE isSpam = :isSpam")
+    suspend fun addresses(isSpam: Boolean): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(message: MessageEntity): Long
+
+    @Query("SELECT * FROM messages WHERE providerId = :providerId LIMIT 1")
+    suspend fun findByProviderId(providerId: Long): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE fingerprint = :fingerprint LIMIT 1")
+    suspend fun findByFingerprint(fingerprint: String): MessageEntity?
+
+    @Query("SELECT providerId FROM messages WHERE providerId IS NOT NULL")
+    suspend fun allProviderIds(): List<Long>
+
+    @Query("SELECT providerId FROM messages WHERE address IN (:addresses) AND providerId IS NOT NULL")
+    suspend fun providerIdsForAddresses(addresses: List<String>): List<Long>
+
+    @Query("DELETE FROM messages WHERE providerId IN (:providerIds)")
+    suspend fun deleteByProviderIds(providerIds: List<Long>)
+
+    @Query(
+        """
+        UPDATE messages SET
+            providerId = :providerId,
+            threadId = :threadId,
+            address = :address,
+            body = :body,
+            timestamp = :timestamp,
+            read = :read,
+            incoming = :incoming,
+            status = :status,
+            subscriptionId = :subscriptionId,
+            errorCode = :errorCode,
+            fingerprint = :fingerprint
+        WHERE id = :id
+        """
+    )
+    suspend fun updateFromProvider(
+        id: Long,
+        providerId: Long,
+        threadId: Long,
+        address: String,
+        body: String,
+        timestamp: Long,
+        read: Boolean,
+        incoming: Boolean,
+        status: String,
+        subscriptionId: Int?,
+        errorCode: Int?,
+        fingerprint: String,
+    )
+
+    @Query("UPDATE messages SET status = :status, errorCode = :errorCode WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, errorCode: Int?)
+
+    @Query(
+        "UPDATE messages SET providerId = :providerId, threadId = :threadId, " +
+            "subscriptionId = :subscriptionId WHERE id = :id"
+    )
+    suspend fun linkProvider(id: Long, providerId: Long, threadId: Long, subscriptionId: Int?)
+
+    @Query("SELECT address FROM messages WHERE threadId = :threadId ORDER BY timestamp DESC, id DESC LIMIT 1")
+    suspend fun addressForThread(threadId: Long): String?
+
+    @Query("UPDATE messages SET isSpam = 0 WHERE address = :address")
+    suspend fun unspamSender(address: String)
+
+    @Query("UPDATE messages SET isSpam = :isSpam WHERE address = :address")
+    suspend fun setSpamForAddress(address: String, isSpam: Boolean)
+
+    @Query("UPDATE messages SET read = :read WHERE address = :address")
+    suspend fun setReadForAddress(address: String, read: Boolean)
+
+    @Query("UPDATE messages SET read = 1 WHERE isSpam = :isSpam")
+    suspend fun markAllRead(isSpam: Boolean)
+
+    @Query("DELETE FROM messages WHERE address IN (:addresses)")
+    suspend fun deleteByAddresses(addresses: List<String>)
+
+    @Query("DELETE FROM messages WHERE isSpam = 1")
+    suspend fun deleteAllSpam()
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun delete(id: Long)
+}

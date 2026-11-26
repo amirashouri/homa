@@ -1,0 +1,403 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		CC0000000000000000000001 /* HomaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000001 /* HomaApp.swift */; };
+		CC0000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000002 /* RootView.swift */; };
+		CC0000000000000000000003 /* RulesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000003 /* RulesStore.swift */; };
+		CC0000000000000000000004 /* RuleManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000004 /* RuleManagementView.swift */; };
+		CC0000000000000000000005 /* TestFilterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000005 /* TestFilterView.swift */; };
+		CC0000000000000000000006 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000006 /* OnboardingView.swift */; };
+		CC0000000000000000000007 /* homa_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000007 /* homa_core.swift */; };
+		CC0000000000000000000008 /* ConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000E /* ConfigStore.swift */; };
+		CC0000000000000000000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000A /* Assets.xcassets */; };
+		CC000000000000000000000A /* HomaCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000F /* HomaCore.xcframework */; };
+		CC000000000000000000000B /* MessageFilterExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000B /* MessageFilterExtension.swift */; };
+		CC000000000000000000000C /* homa_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000007 /* homa_core.swift */; };
+		CC000000000000000000000D /* ConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000E /* ConfigStore.swift */; };
+		CC000000000000000000000E /* HomaCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000F /* HomaCore.xcframework */; };
+		CC000000000000000000000F /* HomaFilterExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000011 /* HomaFilterExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		GG0000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EE0000000000000000000002;
+			remoteInfo = HomaFilterExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DD0000000000000000000004 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CC000000000000000000000F /* HomaFilterExtension.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BB0000000000000000000001 /* HomaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomaApp.swift; sourceTree = "<group>"; };
+		BB0000000000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000003 /* RulesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesStore.swift; sourceTree = "<group>"; };
+		BB0000000000000000000004 /* RuleManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleManagementView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000005 /* TestFilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestFilterView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000006 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000007 /* homa_core.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = homa_core.swift; sourceTree = "<group>"; };
+		BB0000000000000000000008 /* Homa.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Homa.entitlements; sourceTree = "<group>"; };
+		BB0000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BB000000000000000000000A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BB000000000000000000000B /* MessageFilterExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFilterExtension.swift; sourceTree = "<group>"; };
+		BB000000000000000000000C /* HomaFilterExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomaFilterExtension.entitlements; sourceTree = "<group>"; };
+		BB000000000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BB000000000000000000000E /* ConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigStore.swift; sourceTree = "<group>"; };
+		BB000000000000000000000F /* HomaCore.xcframework */ = {isa = PBXFileReference; explicitFileType = wrapper.xcframework; includeInIndex = 0; path = HomaCore.xcframework; sourceTree = "<group>"; };
+		BB0000000000000000000010 /* Homa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Homa.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000000000000000000011 /* HomaFilterExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = HomaFilterExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DD0000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC000000000000000000000A /* HomaCore.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC000000000000000000000E /* HomaCore.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000004 /* Homa */,
+				AA0000000000000000000005 /* HomaFilterExtension */,
+				AA0000000000000000000006 /* Shared */,
+				BB000000000000000000000F /* HomaCore.xcframework */,
+				AA0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BB0000000000000000000010 /* Homa.app */,
+				BB0000000000000000000011 /* HomaFilterExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000004 /* Homa */ = {
+			isa = PBXGroup;
+			children = (
+				BB0000000000000000000001 /* HomaApp.swift */,
+				BB0000000000000000000002 /* RootView.swift */,
+				BB0000000000000000000003 /* RulesStore.swift */,
+				BB0000000000000000000004 /* RuleManagementView.swift */,
+				BB0000000000000000000005 /* TestFilterView.swift */,
+				BB0000000000000000000006 /* OnboardingView.swift */,
+				BB0000000000000000000007 /* homa_core.swift */,
+				BB0000000000000000000008 /* Homa.entitlements */,
+				BB0000000000000000000009 /* Info.plist */,
+				BB000000000000000000000A /* Assets.xcassets */,
+			);
+			path = Homa;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000005 /* HomaFilterExtension */ = {
+			isa = PBXGroup;
+			children = (
+				BB000000000000000000000B /* MessageFilterExtension.swift */,
+				BB000000000000000000000C /* HomaFilterExtension.entitlements */,
+				BB000000000000000000000D /* Info.plist */,
+			);
+			path = HomaFilterExtension;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000006 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				BB000000000000000000000E /* ConfigStore.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EE0000000000000000000001 /* Homa */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000002 /* Build configuration list for PBXNativeTarget "Homa" */;
+			buildPhases = (
+				DD0000000000000000000001 /* Sources */,
+				DD0000000000000000000002 /* Frameworks */,
+				DD0000000000000000000003 /* Resources */,
+				DD0000000000000000000004 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				GG0000000000000000000002 /* PBXTargetDependency */,
+			);
+			name = Homa;
+			productName = Homa;
+			productReference = BB0000000000000000000010 /* Homa.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EE0000000000000000000002 /* HomaFilterExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000003 /* Build configuration list for PBXNativeTarget "HomaFilterExtension" */;
+			buildPhases = (
+				DD0000000000000000000005 /* Sources */,
+				DD0000000000000000000006 /* Frameworks */,
+				DD0000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HomaFilterExtension;
+			productName = HomaFilterExtension;
+			productReference = BB0000000000000000000011 /* HomaFilterExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					EE0000000000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					EE0000000000000000000002 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = FF0000000000000000000001 /* Build configuration list for PBXProject "Homa" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				fa,
+			);
+			mainGroup = AA0000000000000000000002;
+			productRefGroup = AA0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EE0000000000000000000001 /* Homa */,
+				EE0000000000000000000002 /* HomaFilterExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DD0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC0000000000000000000009 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD0000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DD0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC0000000000000000000001 /* HomaApp.swift in Sources */,
+				CC0000000000000000000002 /* RootView.swift in Sources */,
+				CC0000000000000000000003 /* RulesStore.swift in Sources */,
+				CC0000000000000000000004 /* RuleManagementView.swift in Sources */,
+				CC0000000000000000000005 /* TestFilterView.swift in Sources */,
+				CC0000000000000000000006 /* OnboardingView.swift in Sources */,
+				CC0000000000000000000007 /* homa_core.swift in Sources */,
+				CC0000000000000000000008 /* ConfigStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD0000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC000000000000000000000B /* MessageFilterExtension.swift in Sources */,
+				CC000000000000000000000C /* homa_core.swift in Sources */,
+				CC000000000000000000000D /* ConfigStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		GG0000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EE0000000000000000000002 /* HomaFilterExtension */;
+			targetProxy = GG0000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		FF0000000000000000000004 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		FF0000000000000000000005 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		FF0000000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Homa/Homa.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Homa/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homa.sms;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FF0000000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Homa/Homa.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Homa/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homa.sms;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FF0000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = HomaFilterExtension/HomaFilterExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HomaFilterExtension/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homa.sms.filter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		FF0000000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = HomaFilterExtension/HomaFilterExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HomaFilterExtension/Info.plist;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homa.sms.filter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FF0000000000000000000001 /* Build configuration list for PBXProject "Homa" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0000000000000000000004 /* Debug */,
+				FF0000000000000000000005 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000002 /* Build configuration list for PBXNativeTarget "Homa" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0000000000000000000006 /* Debug */,
+				FF0000000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000003 /* Build configuration list for PBXNativeTarget "HomaFilterExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0000000000000000000008 /* Debug */,
+				FF0000000000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AA0000000000000000000001 /* Project object */;
+}
