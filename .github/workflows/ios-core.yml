@@ -10,13 +10,17 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-xcframework:
     name: Build HomaCore.xcframework
     runs-on: macos-15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust targets
         run: |
@@ -34,7 +38,7 @@ jobs:
         run: ./scripts/build_ios.sh
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: HomaCore.xcframework
           path: ios/HomaCore.xcframework
@@ -50,11 +54,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          # The Android workflow may create the same tag release concurrently.
+          if ! gh release create "$GITHUB_REF_NAME" HomaCore.xcframework.zip \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag; then
             gh release upload "$GITHUB_REF_NAME" HomaCore.xcframework.zip --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" HomaCore.xcframework.zip \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes \
-              --verify-tag
           fi

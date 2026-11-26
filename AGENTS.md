@@ -125,6 +125,13 @@ cd android && ./gradlew assembleDebug     # Java 25 JDK required
 open ios/Homa.xcodeproj                    # Xcode
 ```
 
+CI (`.github/workflows/`) runs only on tag creation, not on pushes/PRs:
+- `ios-core.yml` (macOS) builds `HomaCore.xcframework` and attaches it to the tag release.
+- `android-release.yml` (Ubuntu, JDK 25 + cargo-ndk) builds the native libs, runs
+  `scripts/build_android.sh`, assembles the debug APK and attaches it to the
+  same release. The APK is debug-signed; add a keystore before shipping a
+  production build.
+
 Toolchain notes:
 - Android: AGP 9.5.2, Gradle 9.6, Java 25, built-in Kotlin (do **not** apply
   `org.jetbrains.kotlin.android`), KSP, Room 2.8.5, Compose BOM 2026.11.01.

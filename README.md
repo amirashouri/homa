@@ -78,7 +78,7 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. این گردش‌کار فقط هنگام ساخت یک تگ جدید اجرا می‌شود و فایل xcframework را به Release همان تگ پیوست می‌کند.
+`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. گردش‌کارهای CI فقط هنگام ساخت یک تگ جدید اجرا می‌شوند: **iOS core** فایل xcframework و **Android release** یک APK دیباگ (همراه با `jniLibs`) می‌سازد و هر دو را به Release همان تگ پیوست می‌کند.
 
 سپس:
 
@@ -183,7 +183,7 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. That workflow runs only when a new tag is created and attaches the xcframework to the tag's GitHub Release.
+`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds a debug APK (with `jniLibs`), and both are attached to that tag's GitHub Release.
 
 Then:
 

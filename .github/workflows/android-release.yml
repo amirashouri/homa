@@ -1,0 +1,88 @@
+name: Android release
+
+# Builds only when a tag is created (or when dispatched manually).
+on:
+  push:
+    tags:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install Rust targets
+        run: |
+          rustup target add \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            x86_64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: homa_core
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Select Android NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+          if [ -z "$NDK_DIR" ]; then
+            echo "No Android NDK found under $SDK_ROOT" >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_DIR"
+
+      - name: Build native libraries and Kotlin bindings
+        run: ./scripts/build_android.sh
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Name APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            "homa-${GITHUB_REF_NAME}-debug.apk"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: homa-apk
+          path: homa-*-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The iOS workflow may create the same tag release concurrently.
+          if ! gh release create "$GITHUB_REF_NAME" "homa-${GITHUB_REF_NAME}-debug.apk" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag; then
+            gh release upload "$GITHUB_REF_NAME" "homa-${GITHUB_REF_NAME}-debug.apk" --clobber
+          fi
