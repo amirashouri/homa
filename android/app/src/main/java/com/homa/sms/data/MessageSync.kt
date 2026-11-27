@@ -2,6 +2,7 @@ package com.homa.sms.data
 
 import android.Manifest
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
@@ -26,9 +27,15 @@ import kotlinx.coroutines.sync.withLock
  *
  * The provider is the source of truth for message content and thread IDs.
  * Room keeps a local copy plus Homa-only metadata (`isSpam`, thread flags) so
- * the UI still works when the app loses the default-SMS role. Every sync is a
- * full reconciliation: changed rows are updated, new rows inserted, and rows
- * whose provider message disappeared are removed.
+ * the UI still works when the app loses the default-SMS role. A sync reconciles
+ * the two: changed rows are updated, new rows inserted, and rows whose provider
+ * message disappeared are removed.
+ *
+ * Reading the whole provider is the expensive part, so a sync first compares a
+ * cheap provider fingerprint (row count + highest `_id`) with the one recorded
+ * by the last full sync. When nothing changed and no rule rescore is pending,
+ * the reconciliation is skipped. A full pass still runs at least once a day to
+ * pick up any drift (for example read flags changed outside Homa).
  */
 object MessageSync {
 
@@ -37,6 +44,10 @@ object MessageSync {
     private const val REQUEST_COOLDOWN_MS = 1_500L
     private const val PREFS_NAME = "homa_sync"
     private const val KEY_RULES_FINGERPRINT = "rules_fingerprint"
+    private const val KEY_PROVIDER_COUNT = "provider_count"
+    private const val KEY_PROVIDER_MAX_ID = "provider_max_id"
+    private const val KEY_LAST_FULL_SYNC_AT = "last_full_sync_at"
+    private const val FULL_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -121,18 +132,24 @@ object MessageSync {
     }
 
     private suspend fun syncLocked(context: Context) {
-        val rows = queryProvider(context) ?: return
-        val db = HomaDatabase.get(context)
-        val dao = db.messageDao()
-        val threadDao = db.threadDao()
-        val classifier = SmsClassifier(context)
-        val rulesFingerprint = ConfigPaths.rulesFingerprint(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rulesFingerprint = ConfigPaths.rulesFingerprint(context)
         // The key covers both the rules file and the classifier version, so an
         // app update that changes verdict logic also re-evaluates history.
         val rescoreKey = rulesFingerprint?.let { "$it#${SmsClassifier.CLASSIFIER_VERSION}" }
         val rescoreNeeded = rescoreKey != null &&
             prefs.getString(KEY_RULES_FINGERPRINT, null) != rescoreKey
+
+        if (!rescoreNeeded && isProviderUnchanged(context, prefs)) {
+            Log.d(TAG, "SMS provider unchanged; skipping full reconciliation")
+            return
+        }
+
+        val rows = queryProvider(context) ?: return
+        val db = HomaDatabase.get(context)
+        val dao = db.messageDao()
+        val threadDao = db.threadDao()
+        val classifier = SmsClassifier(context)
 
         db.withTransaction {
             // Load the local mirror once. The previous implementation did two
@@ -277,11 +294,47 @@ object MessageSync {
             threadDao.deleteOrphans()
         }
 
-        if (rescoreNeeded) {
-            prefs.edit().putString(KEY_RULES_FINGERPRINT, rescoreKey).apply()
-        }
+        prefs.edit().apply {
+            if (rescoreNeeded) putString(KEY_RULES_FINGERPRINT, rescoreKey)
+            putInt(KEY_PROVIDER_COUNT, rows.size)
+            putLong(KEY_PROVIDER_MAX_ID, rows.maxOfOrNull { it.id } ?: 0L)
+            putLong(KEY_LAST_FULL_SYNC_AT, System.currentTimeMillis())
+        }.apply()
 
         Log.d(TAG, "Synced ${rows.size} provider messages")
+    }
+
+    /**
+     * Cheap provider fingerprint: row count plus the highest message id. SMS
+     * ids only grow, so an insert or delete changes one of the two values.
+     */
+    private fun providerStats(context: Context): Pair<Int, Long>? {
+        return try {
+            val uri = Telephony.Sms.CONTENT_URI
+            val count = context.contentResolver
+                .query(uri, arrayOf(Telephony.Sms._ID), null, null, null)
+                ?.use { it.count } ?: return null
+            val maxId = context.contentResolver
+                .query(uri, arrayOf(Telephony.Sms._ID), null, null, "${Telephony.Sms._ID} DESC")
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
+                ?: return null
+            count to maxId
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not read the SMS provider fingerprint", t)
+            null
+        }
+    }
+
+    private fun isProviderUnchanged(context: Context, prefs: SharedPreferences): Boolean {
+        val lastFullSync = prefs.getLong(KEY_LAST_FULL_SYNC_AT, 0L)
+        if (lastFullSync == 0L ||
+            System.currentTimeMillis() - lastFullSync > FULL_SYNC_INTERVAL_MS
+        ) {
+            return false
+        }
+        val stats = providerStats(context) ?: return false
+        return stats.first == prefs.getInt(KEY_PROVIDER_COUNT, -1) &&
+            stats.second == prefs.getLong(KEY_PROVIDER_MAX_ID, -1L)
     }
 
     /**

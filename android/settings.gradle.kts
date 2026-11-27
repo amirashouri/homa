@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Homa"
 include(":app")
+include(":baselineprofile")

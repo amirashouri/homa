@@ -59,6 +59,19 @@ object ContactUtils {
     fun cachedPhoto(sender: String): Bitmap? = photoCache.get(sender)?.bitmap
 
     /**
+     * Warms the name and photo caches for a page of conversation senders, so
+     * rows that scroll into view render from cache instead of each firing its
+     * own deferred contacts query.
+     */
+    fun prefetch(context: Context, senders: Collection<String>) {
+        for (sender in senders) {
+            if (!hasDigitsAndNoLetters(sender)) continue
+            if (nameCache.get(sender) == null) displayName(context, sender)
+            if (photoCache.get(sender) == null) photo(context, sender)
+        }
+    }
+
+    /**
      * Loads the contact photo for a numeric sender. Returns null for named
      * senders, unknown contacts, contacts without a photo, or when the
      * READ_CONTACTS permission has not been granted yet; callers fall back to

@@ -53,6 +53,8 @@ homa_core/                 Rust crate (cdylib + staticlib + lib)
   src/normalizer.rs        Persian/Arabic normalization + unit tests
   src/bin/uniffi-bindgen.rs
 android/                   Kotlin + Jetpack Compose app (com.homa.sms)
+  baselineprofile/         Baseline Profile producer (com.android.test, runs on device)
+  app/src/release/generated/baselineProfiles/  generated profile rules (tracked)
   app/src/main/java/com/homa/sms/
     SmsReceiver.kt         SMS_DELIVER entry point → Rust → Room/Telephony
     MmsReceiver.kt         WAP_PUSH_DELIVER → "MMS not supported" notice
@@ -133,6 +135,9 @@ cd android && ./gradlew testDebugUnitTest   # Java 25 JDK required
 # Android app
 cd android && ./gradlew assembleDebug     # Java 25 JDK required
 
+# Regenerate the Baseline Profile (needs a connected device; drives the inbox)
+cd android && ./gradlew :app:generateBaselineProfile
+
 # Verify an APK is 16 KB page-size compatible (Android 15+ devices, Play)
 ./scripts/check_16kb.sh android/app/build/outputs/apk/release/app-release.apk
 
@@ -182,6 +187,7 @@ Toolchain notes:
 | Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
 | Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `AddRuleDialog.kt` |
+| Android Baseline Profile | `baselineprofile/.../BaselineProfileGenerator.kt`, then regenerate |
 | Android theme / design tokens | `ui/theme/Color.kt`, `ui/theme/Theme.kt` |
 | Android date formatting | `ui/common/Formatters.kt`, `ui/common/JalaliDate.kt` |
 | Android provider import/sync | `data/MessageSync.kt` |
@@ -209,7 +215,15 @@ Toolchain notes:
 - **The Telephony provider is the source of truth for message content and
   thread IDs.** Room is a local mirror plus Homa-only metadata (`isSpam`,
   thread flags). `MessageSync` reconciles on startup and on provider changes;
-  do not treat Room as the only copy.
+  do not treat Room as the only copy. A sync first compares a cheap provider
+  fingerprint (row count + highest `_id`); when it matches and no rescore is
+  pending, the full read is skipped, but a full pass still runs at least once
+  a day. Keep that fast path consistent with anything that reads the provider.
+- **Baseline Profile is generated, not hand-written.** After changing the
+  conversation list, thread screen, or startup path, rerun
+  `./gradlew :app:generateBaselineProfile` on a device and commit the files in
+  `app/src/release/generated/baselineProfiles/`. Release builds package them;
+  debug builds do not.
 - **Message fingerprints are `in|address|timestamp|body`.** The format is
   duplicated in `HomaDatabase.MIGRATION_1_2`; change both together or sync will
   duplicate history.

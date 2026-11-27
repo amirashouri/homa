@@ -17,9 +17,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -28,6 +33,9 @@ import com.homa.sms.R
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.util.ContactUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ConversationList(
@@ -50,6 +58,22 @@ fun ConversationList(
     onClearSearch: () -> Unit,
 ) {
     val selectionMode = selected.isNotEmpty()
+    val context = LocalContext.current
+    // Warm contact names/photos page by page on IO, so fast scrolling lands on
+    // cached rows instead of queueing a lookup per newly composed row.
+    var prefetchedCount by remember(conversations) { mutableIntStateOf(0) }
+    LaunchedEffect(conversations, conversations.itemCount) {
+        val count = conversations.itemCount
+        if (count <= prefetchedCount) return@LaunchedEffect
+        val snapshot = conversations.itemSnapshotList
+        val senders = (prefetchedCount until count)
+            .mapNotNull { index -> snapshot.getOrNull(index)?.address }
+            .distinct()
+        prefetchedCount = count
+        if (senders.isNotEmpty()) {
+            withContext(Dispatchers.IO) { ContactUtils.prefetch(context, senders) }
+        }
+    }
 
     when {
         conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> {

@@ -3,6 +3,7 @@ plugins {
     // AGP 9.5 provides built-in Kotlin; do not apply org.jetbrains.kotlin.android.
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("androidx.baselineprofile")
 }
 
 java {
@@ -114,6 +115,10 @@ dependencies {
     // JNA is required by the UniFFI-generated Kotlin bindings.
     // 5.15.0+ ships 16 KB page-size aligned libjnidispatch.so builds.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+
+    // Regenerated with `./gradlew :app:generateBaselineProfile`; packaged into
+    // the release APK so startup and first scrolling skip most JIT work.
+    baselineProfile(project(":baselineprofile"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
