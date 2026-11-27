@@ -6,6 +6,16 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -56,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -359,31 +372,81 @@ fun ConversationsScreen(
     }
 }
 
+/**
+ * Nudge to become the default SMS app. It starts with the full explanation and
+ * folds into a compact action card after a few seconds so it stops pushing the
+ * conversation list down.
+ */
 @Composable
 private fun DefaultSmsCard(onRequestRole: () -> Unit) {
+    var expanded by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(EXPANDED_CARD_DELAY_MS)
+        expanded = false
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth().padding(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
         ),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                stringResource(R.string.set_default_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.set_default_body),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = onRequestRole) {
-                Text(stringResource(R.string.set_default_button))
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                (fadeIn(tween(220, delayMillis = 60)) +
+                    expandVertically(expandFrom = Alignment.Top))
+                    .togetherWith(
+                        fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Top)
+                    )
+                    .using(
+                        SizeTransform(clip = false) { _, _ ->
+                            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 400f)
+                        }
+                    )
+            },
+            label = "defaultSmsCard",
+        ) { showDetails ->
+            if (showDetails) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        stringResource(R.string.set_default_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.set_default_body),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = onRequestRole) {
+                        Text(stringResource(R.string.set_default_button))
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.set_default_compact),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = onRequestRole) {
+                        Text(stringResource(R.string.set_default_button))
+                    }
+                }
             }
         }
     }
 }
+
+private const val EXPANDED_CARD_DELAY_MS = 3_000L
 
 @Composable
 private fun NotificationPermissionCard(onOpenSettings: () -> Unit) {

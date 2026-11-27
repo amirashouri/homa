@@ -6,6 +6,7 @@
     <string name="set_default_title">هما را بهعنوان برنامه پیشفرض پیام تنظیم کنید</string>
     <string name="set_default_body">برای فیلتر کردن پیام‌های ورودی و ارسال پاسخ، هما باید برنامه پیشفرض پیام باشد.</string>
     <string name="set_default_button">تنظیم بهعنوان پیشفرض</string>
+    <string name="set_default_compact">هما برنامه پیام پیشفرض شما نیست</string>
     <string name="new_message">پیام جدید</string>
     <string name="search">جستجو</string>
     <string name="filter_rules">قوانین فیلتر</string>

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Homa (هما)</string>
+    <string name="app_name">Homa</string>
     <string name="tab_inbox">Inbox</string>
     <string name="tab_spam">Spam / Blocked</string>
     <string name="set_default_title">Make Homa your default SMS app</string>
     <string name="set_default_body">Homa needs to be the default Messages app to filter incoming SMS and send replies.</string>
     <string name="set_default_button">Set as default</string>
+    <string name="set_default_compact">Homa is not your default SMS app</string>
     <string name="new_message">New message</string>
     <string name="search">Search</string>
     <string name="filter_rules">Filter rules</string>
