@@ -57,6 +57,7 @@ fun MessageComposerField(
     focusRequester: FocusRequester? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
@@ -81,7 +82,7 @@ fun MessageComposerField(
                     .clip(shape)
                     .background(colors.surfaceContainerHighest)
                     .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
@@ -98,6 +99,9 @@ fun MessageComposerField(
                         )
                     }
                     innerTextField()
+                }
+                if (trailingContent != null) {
+                    trailingContent()
                 }
                 FilledIconButton(
                     onClick = onSend,
