@@ -63,6 +63,7 @@
     <string name="unpin">برداشتن سنجاق</string>
     <string name="move_to_spam">انتقال به اسپم</string>
     <string name="not_spam">اسپم نیست</string>
+    <string name="mark_as_spam">علامت‌گذاری به‌عنوان اسپم</string>
     <string name="block_sender">مسدود کردن فرستنده</string>
     <string name="delete_all_spam">حذف همه اسپم‌ها</string>
     <string name="delete_all_conversations">حذف همه گفتگوها</string>

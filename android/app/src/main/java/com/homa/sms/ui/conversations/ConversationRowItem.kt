@@ -74,6 +74,7 @@ fun ConversationRowItem(
     onUnarchive: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onNotSpam: (() -> Unit)? = null,
+    onMarkAsSpam: (() -> Unit)? = null,
     onBlock: (() -> Unit)? = null,
     onUnarchiveButton: (() -> Unit)? = null,
     onMarkRead: (() -> Unit)? = null,
@@ -231,8 +232,9 @@ fun ConversationRowItem(
                 }
             }
 
-            if (onNotSpam != null || onBlock != null || onMarkRead != null ||
-                onMarkUnread != null || onTogglePin != null || onToggleMute != null
+            if (onNotSpam != null || onMarkAsSpam != null || onBlock != null ||
+                onMarkRead != null || onMarkUnread != null || onTogglePin != null ||
+                onToggleMute != null
             ) {
                 ConversationActionsMenu(
                     conversation = conversation,
@@ -241,6 +243,7 @@ fun ConversationRowItem(
                     onTogglePin = onTogglePin,
                     onToggleMute = onToggleMute,
                     onNotSpam = onNotSpam,
+                    onMarkAsSpam = onMarkAsSpam,
                     onBlock = onBlock,
                 )
             }

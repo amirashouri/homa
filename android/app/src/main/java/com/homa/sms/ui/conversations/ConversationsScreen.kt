@@ -315,6 +315,7 @@ fun ConversationsScreen(
                     }
                     val onNotSpamLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.unspamAndWhitelist(conversation.address) } }
                     val onBlockLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.blockSender(conversation.address, conversation.threadId) } }
+                    val onMarkAsSpamLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markAsSpam(conversation) } }
                     val onMarkReadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markRead(conversation) } }
                     val onMarkUnreadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markUnread(conversation) } }
                     val onTogglePinLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.togglePinned(conversation) } }
@@ -332,6 +333,7 @@ fun ConversationsScreen(
                         onArchive = onArchiveLambda,
                         onDelete = onDeleteLambda,
                         onNotSpam = onNotSpamLambda,
+                        onMarkAsSpam = onMarkAsSpamLambda,
                         onBlock = onBlockLambda,
                         onMarkRead = onMarkReadLambda,
                         onMarkUnread = onMarkUnreadLambda,

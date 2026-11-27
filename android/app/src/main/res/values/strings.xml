@@ -63,6 +63,7 @@
     <string name="unpin">Unpin</string>
     <string name="move_to_spam">Move to Spam</string>
     <string name="not_spam">Not spam</string>
+    <string name="mark_as_spam">Mark as spam</string>
     <string name="block_sender">Block sender</string>
     <string name="delete_all_spam">Delete all spam</string>
     <string name="delete_all_conversations">Delete all conversations</string>

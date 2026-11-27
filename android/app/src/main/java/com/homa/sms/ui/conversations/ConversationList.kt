@@ -40,6 +40,7 @@ fun ConversationList(
     onArchive: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
     onNotSpam: (Conversation) -> Unit,
+    onMarkAsSpam: (Conversation) -> Unit,
     onBlock: (Conversation) -> Unit,
     onMarkRead: (Conversation) -> Unit,
     onMarkUnread: (Conversation) -> Unit,
@@ -107,6 +108,11 @@ fun ConversationList(
                                 onDelete = { onDelete(conversation) },
                                 onNotSpam = if (isSpamTab) {
                                     { onNotSpam(conversation) }
+                                } else {
+                                    null
+                                },
+                                onMarkAsSpam = if (!isSpamTab) {
+                                    { onMarkAsSpam(conversation) }
                                 } else {
                                     null
                                 },

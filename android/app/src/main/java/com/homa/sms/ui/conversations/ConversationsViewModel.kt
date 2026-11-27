@@ -241,6 +241,12 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         addSenderRule(address, whitelist = true)
     }
 
+    /** Moves the conversation to spam and blacklists the sender address. */
+    fun markAsSpam(conversation: Conversation) = viewModelScope.launch {
+        messages.setSpamForAddress(conversation.address, isSpam = true)
+        addSenderRule(conversation.address, whitelist = false)
+    }
+
     fun blockSender(address: String, threadId: Long = 0L) = viewModelScope.launch {
         messages.blockAddress(address, threadId)
         addSenderRule(address, whitelist = false)

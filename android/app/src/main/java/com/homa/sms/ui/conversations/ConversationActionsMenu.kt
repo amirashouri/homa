@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Report
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ fun ConversationActionsMenu(
     onTogglePin: (() -> Unit)?,
     onToggleMute: (() -> Unit)?,
     onNotSpam: (() -> Unit)?,
+    onMarkAsSpam: (() -> Unit)?,
     onBlock: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -103,6 +105,16 @@ fun ConversationActionsMenu(
                     onClick = {
                         expanded = false
                         onNotSpam()
+                    },
+                )
+            }
+            if (onMarkAsSpam != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.mark_as_spam)) },
+                    leadingIcon = { Icon(Icons.Default.Report, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onMarkAsSpam()
                     },
                 )
             }
