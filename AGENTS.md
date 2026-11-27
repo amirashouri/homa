@@ -133,6 +133,9 @@ cd android && ./gradlew testDebugUnitTest   # Java 25 JDK required
 # Android app
 cd android && ./gradlew assembleDebug     # Java 25 JDK required
 
+# Verify an APK is 16 KB page-size compatible (Android 15+ devices, Play)
+./scripts/check_16kb.sh android/app/build/outputs/apk/release/app-release.apk
+
 # iOS app
 open ios/Homa.xcodeproj                    # Xcode
 ```

@@ -41,6 +41,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        ndk {
+            // Android 15+ devices may use 16 KB pages and are 64-bit only.
+            // Ship the ABIs the Rust core is built for and drop the dead ones
+            // (armeabi, mips, mips64, x86) that the JNA AAR still contains.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     compileOptions {
@@ -105,7 +112,8 @@ dependencies {
     implementation("androidx.paging:paging-compose:3.3.2")
 
     // JNA is required by the UniFFI-generated Kotlin bindings.
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // 5.15.0+ ships 16 KB page-size aligned libjnidispatch.so builds.
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 
     implementation("androidx.core:core-ktx:1.13.1")
     debugImplementation("androidx.compose.ui:ui-tooling")

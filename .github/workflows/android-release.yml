@@ -86,6 +86,16 @@ jobs:
           fi
           cp "$APK" "../homa-${GITHUB_REF_NAME}-${VARIANT}.apk"
 
+      - name: Verify 16 KB page size support
+        working-directory: android
+        run: |
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            APK=app/build/outputs/apk/release/app-release.apk
+          else
+            APK=app/build/outputs/apk/debug/app-debug.apk
+          fi
+          ../scripts/check_16kb.sh "$APK"
+
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
