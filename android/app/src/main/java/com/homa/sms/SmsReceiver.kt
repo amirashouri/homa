@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
-import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageRepository
+import com.homa.sms.data.SmsClassifier
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.Notifications
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import uniffi.homa_core.FilterVerdict
-import uniffi.homa_core.evaluateSms
 
 /** ROLE_SMS component 1: receives SMS_DELIVER and applies the Rust filter. */
 class SmsReceiver : BroadcastReceiver() {
@@ -38,6 +37,7 @@ class SmsReceiver : BroadcastReceiver() {
     private suspend fun handleSms(context: Context, intent: Intent) {
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val repository = MessageRepository(context)
+        val classifier = SmsClassifier(context)
 
         // One sender may arrive as several PDUs; reassemble them into one body.
         messages.groupBy { it.originatingAddress.orEmpty() }
@@ -48,16 +48,8 @@ class SmsReceiver : BroadcastReceiver() {
                 val timestamp = parts.first().timestampMillis
                     .takeIf { it > 0 } ?: System.currentTimeMillis()
 
-                // Contacts lookup is only safe for numeric senders. Named senders
-                // such as "Snapp" are skipped entirely and go straight to Rust.
-                val savedContact = ContactUtils.isSavedContact(context, rawSender)
-                val verdict = if (savedContact) {
-                    FilterVerdict.ALLOW
-                } else {
-                    runCatching {
-                        evaluateSms(ConfigPaths.configPath(context), rawSender, body)
-                    }.getOrDefault(FilterVerdict.ALLOW)
-                }
+                // Contacts always win; everything else goes through the rules.
+                val verdict = classifier.verdict(rawSender, body)
 
                 val inserted = repository.insertReceived(rawSender, body, timestamp, verdict)
 

@@ -181,6 +181,9 @@ interface MessageDao {
     @Query("UPDATE messages SET isSpam = :isSpam WHERE address = :address")
     suspend fun setSpamForAddress(address: String, isSpam: Boolean)
 
+    @Query("UPDATE messages SET isSpam = :isSpam WHERE id = :id")
+    suspend fun setSpam(id: Long, isSpam: Boolean)
+
     @Query("UPDATE messages SET read = :read WHERE address = :address")
     suspend fun setReadForAddress(address: String, read: Boolean)
 

@@ -3,10 +3,13 @@ package com.homa.sms
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.util.Log
 import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageSync
+import uniffi.homa_core.FilterConfig
 import uniffi.homa_core.loadConfig
 import uniffi.homa_core.saveConfig
+import java.io.File
 
 class HomaApplication : Application() {
 
@@ -32,18 +35,54 @@ class HomaApplication : Application() {
         manager.createNotificationChannels(listOf(channel, mmsChannel))
     }
 
-    /** On first launch, materialize Rust's default Persian rules into the JSON config. */
+    /**
+     * Materializes Rust's default Persian rules on first launch, repairs an
+     * unreadable file, and upgrades an untouched previous default so improved
+     * shipped rules reach existing installs. A customized config is never
+     * modified.
+     */
     private fun ensureDefaultRules() {
         val file = ConfigPaths.configFile(this)
-        if (file.exists()) return
-        runCatching {
-            val path = file.absolutePath
-            saveConfig(path, loadConfig(path))
+        val path = file.absolutePath
+
+        val loaded = if (file.exists()) runCatching { loadConfig(path) }.getOrNull() else null
+        if (loaded == null && file.exists()) {
+            // A rules file that exists but cannot be parsed makes every
+            // evaluation fail, which fails open and silently disables
+            // filtering. Keep a copy for the user and start from defaults.
+            Log.w(TAG, "Rules file is unreadable; restoring defaults")
+            runCatching { file.renameTo(File(file.parentFile, "${file.name}.corrupt")) }
         }
+
+        val defaults = runCatching { loadConfig(defaultsPath) }.getOrNull() ?: return
+        val shouldWrite = loaded == null || isLegacyDefault(loaded)
+        if (!shouldWrite) return
+
+        runCatching { saveConfig(path, defaults) }
+            .onFailure { Log.e(TAG, "Could not write default rules to $path", it) }
     }
 
+    /** A path that never exists, so the Rust core hands back its defaults. */
+    private val defaultsPath: String
+        get() = File(filesDir, "homa_rules.defaults.json").absolutePath
+
+    /**
+     * The rules file still matches the previously shipped default, i.e. the
+     * user has not customized it. Only then is replacing it safe.
+     */
+    private fun isLegacyDefault(config: FilterConfig): Boolean =
+        !config.blockAllNamedSenders &&
+            config.whitelistSenders.isEmpty() &&
+            config.blacklistSenders.isEmpty() &&
+            config.whitelistContent.map { it.template } == LEGACY_WHITELIST &&
+            config.blacklistContent.map { it.template } == LEGACY_BLACKLIST
+
     companion object {
+        private const val TAG = "HomaApplication"
         const val CHANNEL_ID = "homa_allowed_messages"
         const val MMS_CHANNEL_ID = "homa_mms"
+
+        private val LEGACY_WHITELIST = listOf("رمز", "کد تایید", "تراکنش")
+        private val LEGACY_BLACKLIST = listOf("لغو 11", "لغو11", "تخفیف * درصد")
     }
 }

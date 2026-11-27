@@ -226,9 +226,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             conversations.forEach {
                 messages.setSpamForAddress(it.address, isSpam)
-                // Moving back to the inbox should also stop the filter from
-                // classifying the sender as junk on the next message.
-                if (!isSpam) addSenderRule(it.address, whitelist = true)
+                // Record the decision as a rule so re-evaluating existing
+                // messages (rules edits, reinstalls) keeps this conversation
+                // where the user put it.
+                addSenderRule(it.address, whitelist = !isSpam)
             }
         }
     }

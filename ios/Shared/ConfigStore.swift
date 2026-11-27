@@ -39,9 +39,12 @@ enum ConfigStore {
             ],
             blacklistSenders: [],
             blacklistContent: [
-                ContentRule(id: "cancel-11", template: "لغو 11"),
-                ContentRule(id: "cancel11", template: "لغو11"),
-                ContentRule(id: "discount", template: "تخفیف * درصد"),
+                ContentRule(id: "cancel", template: "لغو"),
+                ContentRule(id: "discount_percent", template: "تخفیف * درصد"),
+                ContentRule(id: "special_discount", template: "تخفیف ویژه"),
+                ContentRule(id: "discount_code", template: "کد تخفیف"),
+                ContentRule(id: "haraj", template: "حراج"),
+                ContentRule(id: "special_sale", template: "فروش ویژه"),
             ]
         )
     }

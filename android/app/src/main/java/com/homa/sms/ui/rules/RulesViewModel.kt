@@ -2,6 +2,7 @@ package com.homa.sms.ui.rules
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.homa.sms.data.MessageSync
 import com.homa.sms.data.RulesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,8 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
         val next = transform(_config.value)
         _config.value = next
         repository.save(next)
+        // Re-apply the edited rules to already mirrored messages.
+        MessageSync.requestSync(getApplication())
     }
 
     private fun loadSafely(): FilterConfig =
@@ -34,9 +37,12 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
                 ),
                 blacklistSenders = emptyList(),
                 blacklistContent = listOf(
-                    ContentRule("cancel-11", "لغو 11"),
-                    ContentRule("cancel11", "لغو11"),
-                    ContentRule("discount", "تخفیف * درصد"),
+                    ContentRule("cancel", "لغو"),
+                    ContentRule("discount_percent", "تخفیف * درصد"),
+                    ContentRule("special_discount", "تخفیف ویژه"),
+                    ContentRule("discount_code", "کد تخفیف"),
+                    ContentRule("haraj", "حراج"),
+                    ContentRule("special_sale", "فروش ویژه"),
                 ),
             )
         }

@@ -65,9 +65,13 @@ impl Default for FilterConfig {
             ],
             blacklist_senders: Vec::new(),
             blacklist_content: vec![
-                ContentRule { id: "cancel_11".into(), template: "لغو 11".into() },
-                ContentRule { id: "cancel_11_compact".into(), template: "لغو11".into() },
+                // Unsubscribe footers are the most reliable bulk-ad signal.
+                ContentRule { id: "cancel".into(), template: "لغو".into() },
                 ContentRule { id: "discount_percent".into(), template: "تخفیف * درصد".into() },
+                ContentRule { id: "special_discount".into(), template: "تخفیف ویژه".into() },
+                ContentRule { id: "discount_code".into(), template: "کد تخفیف".into() },
+                ContentRule { id: "haraj".into(), template: "حراج".into() },
+                ContentRule { id: "special_sale".into(), template: "فروش ویژه".into() },
             ],
         }
     }
@@ -245,6 +249,42 @@ mod tests {
             .iter()
             .any(|r| r.template == "تخفیف * درصد"));
         assert!(!loaded.block_all_named_senders);
+    }
+
+    #[test]
+    fn defaults_catch_typical_ads_without_hitting_bank_alerts() {
+        let path = unique_path("defaults_ads");
+        save_config(path.clone(), FilterConfig::default()).unwrap();
+
+        // Advertising SMS.
+        for body in [
+            "تا ۹۰% تخفیف ویژه بلک‌فرایدی دیجی‌کالا",
+            "بزرگترین حراج سال شروع شد",
+            "فروش ویژه میوه و سبزیجات",
+            "کد تخفیف اختصاصی شما: ABC123",
+            "برای لغو پیامک 11 را ارسال کنید",
+        ] {
+            assert_eq!(
+                evaluate_sms(path.clone(), "9820001500".into(), body.into()).unwrap(),
+                FilterVerdict::Junk,
+                "expected junk: {body}"
+            );
+        }
+
+        // Legitimate messages: a bank transaction, an OTP, a utility bill that
+        // merely contains the word "تخفیف" as a line item, and a personal SMS.
+        for body in [
+            "*بانك پاسارگاد* کارت برداشت از: 271.8000.10541941.1 مبلغ: 140,000 ريال",
+            "کد تایید شما: 482913",
+            "افزایش گاز بها: 0 تخفیف گاز بها: 0 مبلغ قابل پرداخت: 107000 ریال",
+            "سلام، فردا ساعت ۵ می‌بینمت",
+        ] {
+            assert_eq!(
+                evaluate_sms(path.clone(), "09123456789".into(), body.into()).unwrap(),
+                FilterVerdict::Allow,
+                "expected allow: {body}"
+            );
+        }
     }
 
     #[test]

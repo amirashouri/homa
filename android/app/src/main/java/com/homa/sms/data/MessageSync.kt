@@ -35,6 +35,8 @@ object MessageSync {
     private const val TAG = "MessageSync"
     private const val DEBOUNCE_MS = 400L
     private const val REQUEST_COOLDOWN_MS = 1_500L
+    private const val PREFS_NAME = "homa_sync"
+    private const val KEY_RULES_FINGERPRINT = "rules_fingerprint"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -123,6 +125,14 @@ object MessageSync {
         val db = HomaDatabase.get(context)
         val dao = db.messageDao()
         val threadDao = db.threadDao()
+        val classifier = SmsClassifier(context)
+        val rulesFingerprint = ConfigPaths.rulesFingerprint(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // The key covers both the rules file and the classifier version, so an
+        // app update that changes verdict logic also re-evaluates history.
+        val rescoreKey = rulesFingerprint?.let { "$it#${SmsClassifier.CLASSIFIER_VERSION}" }
+        val rescoreNeeded = rescoreKey != null &&
+            prefs.getString(KEY_RULES_FINGERPRINT, null) != rescoreKey
 
         db.withTransaction {
             // Load the local mirror once. The previous implementation did two
@@ -149,12 +159,17 @@ object MessageSync {
 
                 if (existing == null) {
                     if (incoming && row.threadId > 0) newIncomingThreads += row.threadId
+                    // Messages that never went through SmsReceiver (history
+                    // imported on first run, or an install that is not the
+                    // default SMS app) are classified here, with the same
+                    // contact override and fail-open behavior.
+                    val junk = incoming && classifier.isJunk(row.address, row.body)
                     val entity = MessageEntity(
                         threadId = row.threadId,
                         address = row.address,
                         body = row.body,
                         timestamp = row.date,
-                        isSpam = false,
+                        isSpam = junk,
                         incoming = incoming,
                         read = row.read,
                         providerId = row.id,
@@ -256,10 +271,40 @@ object MessageSync {
             for (threadId in newIncomingThreads) {
                 threadDao.setArchived(threadId, false)
             }
+            if (rescoreNeeded) {
+                rescoreMirroredMessages(dao, classifier, localMessages)
+            }
             threadDao.deleteOrphans()
         }
 
+        if (rescoreNeeded) {
+            prefs.edit().putString(KEY_RULES_FINGERPRINT, rescoreKey).apply()
+        }
+
         Log.d(TAG, "Synced ${rows.size} provider messages")
+    }
+
+    /**
+     * Re-applies the current rules to incoming messages that were mirrored
+     * before those rules took effect, so newly installed apps, edited rules and
+     * a late default-SMS-role grant sort existing spam into the Spam tab.
+     * Contact and user decisions are preserved: contacts are always allowed and
+     * whitelist/blacklist sender rules made by the user still win.
+     */
+    private suspend fun rescoreMirroredMessages(
+        dao: MessageDao,
+        classifier: SmsClassifier,
+        localMessages: List<MessageEntity>,
+    ) {
+        var rescored = 0
+        for (message in localMessages) {
+            if (!message.incoming) continue
+            val junk = classifier.isJunk(message.address, message.body)
+            if (junk == message.isSpam) continue
+            dao.setSpam(message.id, junk)
+            rescored++
+        }
+        if (rescored > 0) Log.i(TAG, "Re-classified $rescored mirrored messages")
     }
 
     private fun statusFor(type: Int): String = when (type) {
