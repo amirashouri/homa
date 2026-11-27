@@ -18,6 +18,7 @@ import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
 import com.homa.sms.data.effectiveUnread
+import com.homa.sms.util.ContactUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -94,6 +95,14 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         // avoids a disk read on the main thread during first composition.
         viewModelScope.launch(Dispatchers.IO) {
             _recentSearches.value = searchHistory.recent()
+            // Warm up contact name and photo cache in background on startup
+            try {
+                val addresses = messages.recentInboxAddresses()
+                addresses.forEach { address ->
+                    ContactUtils.displayName(appContext, address)
+                    ContactUtils.photo(appContext, address)
+                }
+            } catch (_: Exception) {}
         }
     }
 

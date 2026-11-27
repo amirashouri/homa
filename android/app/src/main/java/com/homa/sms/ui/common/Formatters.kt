@@ -3,7 +3,10 @@ package com.homa.sms.ui.common
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.LinkedHashMap
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 
 /** A conversation/thread day header. Today/Yesterday are localized in the UI. */
 sealed interface DaySection {
@@ -12,39 +15,79 @@ sealed interface DaySection {
     data class DateLabel(val text: String) : DaySection
 }
 
+private class SimpleLruCache<K : Any, V : Any>(private val maxSize: Int) {
+    private val map = object : LinkedHashMap<K, V>(maxSize, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+            size > maxSize
+    }
+
+    @Synchronized
+    fun get(key: K): V? = map[key]
+
+    @Synchronized
+    fun put(key: K, value: V) {
+        map[key] = value
+    }
+}
+
 object Formatters {
 
-    fun time(timestamp: Long, locale: Locale = Locale.getDefault()): String =
-        SimpleDateFormat("HH:mm", locale).format(Date(timestamp))
+    private val formatters = ConcurrentHashMap<String, ThreadLocal<SimpleDateFormat>>()
+    private val listDateCache = SimpleLruCache<String, String>(256)
+
+    private fun getFormatter(pattern: String, locale: Locale): SimpleDateFormat {
+        val key = "$pattern-${locale.toLanguageTag()}"
+        return formatters.getOrPut(key) {
+            ThreadLocal.withInitial { SimpleDateFormat(pattern, locale) }
+        }.get()!!
+    }
+
+    fun time(timestamp: Long, locale: Locale = Locale.getDefault()): String {
+        val sdf = getFormatter("HH:mm", locale)
+        return sdf.format(Date(timestamp))
+    }
 
     /** Trailing timestamp on a conversation row: time today, date otherwise. */
     fun listDate(
         timestamp: Long,
         now: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
-    ): String =
-        if (isSameDay(timestamp, now)) time(timestamp, locale)
+    ): String {
+        // Quantize `now` to minute resolution for efficient caching
+        val minuteNow = now / 60_000L
+        val key = "$timestamp-$minuteNow-${locale.language}"
+        listDateCache.get(key)?.let { return it }
+
+        val formatted = if (isSameDay(timestamp, now)) time(timestamp, locale)
         else dateText(timestamp, now, locale)
+
+        listDateCache.put(key, formatted)
+        return formatted
+    }
 
     fun daySection(
         timestamp: Long,
         now: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
     ): DaySection {
-        val today = calendar(now)
-        val target = calendar(timestamp)
-        val yesterday = (today.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, -1)
-        }
-        return when {
-            isSameDay(target, today) -> DaySection.Today
-            isSameDay(target, yesterday) -> DaySection.Yesterday
+        val tz = TimeZone.getDefault()
+        val targetDay = (timestamp + tz.getOffset(timestamp)) / 86_400_000L
+        val todayDay = (now + tz.getOffset(now)) / 86_400_000L
+        val yesterdayDay = todayDay - 1L
+
+        return when (targetDay) {
+            todayDay -> DaySection.Today
+            yesterdayDay -> DaySection.Yesterday
             else -> DaySection.DateLabel(dateText(timestamp, now, locale))
         }
     }
 
-    fun isSameDay(first: Long, second: Long): Boolean =
-        isSameDay(calendar(first), calendar(second))
+    fun isSameDay(first: Long, second: Long): Boolean {
+        val tz = TimeZone.getDefault()
+        val day1 = (first + tz.getOffset(first)) / 86_400_000L
+        val day2 = (second + tz.getOffset(second)) / 86_400_000L
+        return day1 == day2
+    }
 
     fun isSameDay(first: Calendar, second: Calendar): Boolean =
         first.get(Calendar.ERA) == second.get(Calendar.ERA) &&
@@ -61,7 +104,8 @@ object Formatters {
         locale: Locale = Locale.getDefault(),
     ): String {
         if (locale.language != "fa") {
-            return SimpleDateFormat("d MMM", locale).format(Date(timestamp))
+            val sdf = getFormatter("d MMM", locale)
+            return sdf.format(Date(timestamp))
         }
         val then = calendar(timestamp)
         val nowCal = calendar(now)
@@ -86,7 +130,8 @@ object Formatters {
         locale: Locale = Locale.getDefault(),
     ): String {
         if (locale.language != "fa") {
-            return SimpleDateFormat("yyyy/MM/dd HH:mm", locale).format(Date(timestamp))
+            val sdf = getFormatter("yyyy/MM/dd HH:mm", locale)
+            return sdf.format(Date(timestamp))
         }
         val cal = calendar(timestamp)
         val date = JalaliDate.fromGregorian(

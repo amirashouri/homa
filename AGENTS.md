@@ -177,6 +177,7 @@ Toolchain notes:
 | Message bubble actions | `ui/thread/MessageBubble.kt`, `ui/thread/MessageActionsSheet.kt` |
 | In-thread search and links | `ui/thread/ThreadSearchBar.kt`, `ui/thread/MessageText.kt`, `ui/common/MessageLinks.kt` |
 | Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
+| Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `AddRuleDialog.kt` |
 | Android theme / design tokens | `ui/theme/Color.kt`, `ui/theme/Theme.kt` |
 | Android date formatting | `ui/common/Formatters.kt`, `ui/common/JalaliDate.kt` |

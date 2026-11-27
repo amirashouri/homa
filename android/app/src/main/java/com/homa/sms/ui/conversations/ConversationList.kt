@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -66,17 +67,13 @@ fun ConversationList(
 
         else -> {
             val listState = rememberLazyListState()
+            val firstUnreadAddress = remember(conversations.itemSnapshotList) {
+                conversations.itemSnapshotList.items.firstOrNull { it.unread }?.address
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // Only scan the loaded snapshot; walking itemCount and calling
-                // peek() for every paging index made each recomposition O(all
-                // conversations) once a large inbox had loaded.
-                val firstUnreadAddress = conversations.itemSnapshotList.items
-                    .firstOrNull { it.unread }
-                    ?.address
-
                 items(
                     count = conversations.itemCount,
                     key = { index -> conversations.peek(index)?.address ?: "placeholder-$index" },
@@ -88,16 +85,14 @@ fun ConversationList(
                         val startsDay = previous == null ||
                             !Formatters.isSameDay(previous.timestamp, conversation.timestamp)
 
-                        Column {
-                            if (startsDay) {
-                                DayHeader(daySectionLabel(conversation.timestamp))
-                            }
-                            if (conversation.address == firstUnreadAddress) {
-                                UnreadHeader()
-                            }
-                            ConversationRowItem(
+                        if (startsDay) {
+                            DayHeader(daySectionLabel(conversation.timestamp))
+                        }
+                        if (conversation.address == firstUnreadAddress) {
+                            UnreadHeader()
+                        }
+                        ConversationRowItem(
                                 conversation = conversation,
-                                loadDetails = !listState.isScrollInProgress,
                                 selected = selected.containsKey(conversation.address),
                                 selectionMode = selectionMode,
                                 onClick = {
@@ -125,8 +120,6 @@ fun ConversationList(
                                 onTogglePin = { onTogglePin(conversation) },
                                 onToggleMute = { onToggleMute(conversation) },
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
                     }
                 }
             }

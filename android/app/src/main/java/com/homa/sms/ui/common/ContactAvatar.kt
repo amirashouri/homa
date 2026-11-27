@@ -9,9 +9,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.homa.sms.ui.theme.HomaAvatarColors
 import com.homa.sms.util.ContactUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -36,16 +39,25 @@ fun ContactAvatar(
     address: String,
     label: String,
     size: Dp = 44.dp,
-    loadPhoto: Boolean = true,
 ) {
     val context = LocalContext.current
-    val cached = remember(address) { ContactUtils.cachedPhoto(address)?.asImageBitmap() }
-    val photo by produceState<ImageBitmap?>(initialValue = cached, address, loadPhoto) {
-        if (!loadPhoto) return@produceState
-        value = withContext(Dispatchers.IO) {
-            ContactUtils.photo(context, address)?.asImageBitmap()
+    var photo by remember(address) {
+        mutableStateOf(ContactUtils.cachedPhoto(address)?.asImageBitmap())
+    }
+
+    LaunchedEffect(address) {
+        if (photo == null) {
+            // Defer loading uncached photos until scrolling is idle (150ms debounce)
+            delay(150)
+            val bitmap = withContext(Dispatchers.IO) {
+                ContactUtils.photo(context, address)?.asImageBitmap()
+            }
+            if (bitmap != null) {
+                photo = bitmap
+            }
         }
     }
+
     val image = photo
     val fallbackColor = HomaAvatarColors[
         (label.hashCode() and Int.MAX_VALUE) % HomaAvatarColors.size

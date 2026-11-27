@@ -297,38 +297,48 @@ fun ConversationsScreen(
                         onSelect = viewModel::useRecentSearch,
                     )
                 } else {
+                    val onToggleSelectionLambda: (Conversation) -> Unit = remember { { c -> toggleSelection(c) } }
+                    val onOpenLambda: (Conversation) -> Unit = remember { { c -> open(c) } }
+                    val onArchiveLambda: (Conversation) -> Unit = remember(archivedMessage) {
+                        { conversation ->
+                            viewModel.setArchived(conversation, archived = true)
+                            showUndo(archivedMessage) {
+                                viewModel.setArchived(conversation, archived = false)
+                            }
+                        }
+                    }
+                    val onDeleteLambda: (Conversation) -> Unit = remember(deletedMessage) {
+                        { conversation ->
+                            viewModel.deleteWithUndo(listOf(conversation))
+                            showUndo(deletedMessage) { viewModel.undoDelete() }
+                        }
+                    }
+                    val onNotSpamLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.unspamAndWhitelist(conversation.address) } }
+                    val onBlockLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.blockSender(conversation.address, conversation.threadId) } }
+                    val onMarkReadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markRead(conversation) } }
+                    val onMarkUnreadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markUnread(conversation) } }
+                    val onTogglePinLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.togglePinned(conversation) } }
+                    val onToggleMuteLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.toggleMuted(conversation) } }
+                    val onGoToInboxLambda: () -> Unit = remember { { selectedTab = 0; clearSelection() } }
+                    val onClearSearchLambda: () -> Unit = remember { { viewModel.clearSearch() } }
+
                     ConversationList(
                         conversations = conversations,
                         selected = selected,
                         isSpamTab = isSpamTab,
                         searching = searchActive && searchQuery.isNotBlank(),
-                        onToggleSelection = ::toggleSelection,
-                        onOpen = ::open,
-                        onArchive = { conversation ->
-                            viewModel.setArchived(conversation, archived = true)
-                            showUndo(archivedMessage) {
-                                viewModel.setArchived(conversation, archived = false)
-                            }
-                        },
-                        onDelete = { conversation ->
-                            viewModel.deleteWithUndo(listOf(conversation))
-                            showUndo(deletedMessage) { viewModel.undoDelete() }
-                        },
-                        onNotSpam = { conversation ->
-                            viewModel.unspamAndWhitelist(conversation.address)
-                        },
-                        onBlock = { conversation ->
-                            viewModel.blockSender(conversation.address, conversation.threadId)
-                        },
-                        onMarkRead = viewModel::markRead,
-                        onMarkUnread = viewModel::markUnread,
-                        onTogglePin = viewModel::togglePinned,
-                        onToggleMute = viewModel::toggleMuted,
-                        onGoToInbox = {
-                            selectedTab = 0
-                            clearSelection()
-                        },
-                        onClearSearch = viewModel::clearSearch,
+                        onToggleSelection = onToggleSelectionLambda,
+                        onOpen = onOpenLambda,
+                        onArchive = onArchiveLambda,
+                        onDelete = onDeleteLambda,
+                        onNotSpam = onNotSpamLambda,
+                        onBlock = onBlockLambda,
+                        onMarkRead = onMarkReadLambda,
+                        onMarkUnread = onMarkUnreadLambda,
+                        onTogglePin = onTogglePinLambda,
+                        onToggleMute = onToggleMuteLambda,
+                        onGoToInbox = onGoToInboxLambda,
+                        onClearSearch = onClearSearchLambda,
                     )
                 }
             }

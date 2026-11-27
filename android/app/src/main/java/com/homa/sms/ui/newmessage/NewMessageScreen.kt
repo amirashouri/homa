@@ -3,17 +3,15 @@ package com.homa.sms.ui.newmessage
 import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,25 +19,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,6 +44,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.homa.sms.R
 import com.homa.sms.ui.common.ContactAvatar
+import com.homa.sms.ui.common.MessageComposerField
+import com.homa.sms.ui.common.UnderlinedTextField
 import com.homa.sms.util.ContactEntry
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -142,13 +138,12 @@ fun NewMessageScreen(
                 }
             }
 
-            OutlinedTextField(
+            UnderlinedTextField(
                 value = query,
                 onValueChange = viewModel::setQuery,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                placeholder = { Text(stringResource(R.string.search_contacts)) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                placeholder = stringResource(R.string.search_contacts),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
                     onSearch = {
@@ -188,7 +183,6 @@ fun NewMessageScreen(
                 ) { contact ->
                     ContactRow(
                         contact = contact,
-                        loadPhoto = !listState.isScrollInProgress,
                         onClick = { viewModel.addContact(contact) },
                     )
                 }
@@ -203,27 +197,18 @@ fun NewMessageScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                OutlinedTextField(
+                MessageComposerField(
                     value = body,
                     onValueChange = viewModel::setBody,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.type_message)) },
+                    onSend = { viewModel.send(onSent) },
+                    sendEnabled = body.isNotBlank() && selected.isNotEmpty() && !sending,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = stringResource(R.string.type_message),
                     maxLines = 4,
                 )
-                Spacer(Modifier.width(8.dp))
-                FilledIconButton(
-                    onClick = { viewModel.send(onSent) },
-                    enabled = body.isNotBlank() && selected.isNotEmpty() && !sending,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(R.string.send),
-                    )
-                }
             }
         }
     }
@@ -232,7 +217,6 @@ fun NewMessageScreen(
 @Composable
 private fun ContactRow(
     contact: ContactEntry,
-    loadPhoto: Boolean,
     onClick: () -> Unit,
 ) {
     ListItem(
@@ -241,7 +225,6 @@ private fun ContactRow(
                 address = contact.number,
                 label = contact.name,
                 size = 40.dp,
-                loadPhoto = loadPhoto,
             )
         },
         modifier = Modifier.clickable(onClick = onClick),

@@ -473,6 +473,10 @@ class MessageRepository(private val context: Context) {
         }
     }
 
+    suspend fun recentInboxAddresses(): List<String> = withContext(Dispatchers.IO) {
+        dao.recentInboxAddresses()
+    }
+
     private fun queryProviderMeta(providerId: Long): ProviderMeta? {
         val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, providerId)
         return try {

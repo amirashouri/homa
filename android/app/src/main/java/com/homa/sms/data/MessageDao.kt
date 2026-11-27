@@ -208,4 +208,7 @@ interface MessageDao {
     )
     suspend fun recentInbox(limit: Int): List<MessageEntity>
 
+    @Query("SELECT DISTINCT address FROM messages WHERE isSpam = 0 ORDER BY timestamp DESC LIMIT 50")
+    suspend fun recentInboxAddresses(): List<String>
+
 }

@@ -61,10 +61,12 @@ android {
 
     buildTypes {
         release {
-            // Signed only when the release keystore is supplied; CI can then
-            // publish an installable release APK instead of the debug one.
+            // Signed with release keystore if available, otherwise fallback to
+            // debug key so release builds can easily be tested on devices.
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = false
         }

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -47,12 +45,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
@@ -88,6 +84,7 @@ import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.ScheduledMessageEntity
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
+import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.SmsEncoding
@@ -508,25 +505,18 @@ fun ThreadScreen(
                                 contentDescription = stringResource(R.string.emoji_picker),
                             )
                         }
-                        OutlinedTextField(
+                        MessageComposerField(
                             value = draft,
                             onValueChange = { draft = it },
-                            modifier = Modifier.weight(1f).focusRequester(composerFocus),
-                            placeholder = { Text(stringResource(R.string.type_message)) },
+                            onSend = { sendDraft() },
+                            sendEnabled = draft.isNotBlank() && recipient.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            placeholder = stringResource(R.string.type_message),
                             maxLines = 4,
+                            focusRequester = composerFocus,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { sendDraft() }),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        FilledIconButton(
-                            onClick = { sendDraft() },
-                            enabled = draft.isNotBlank() && recipient.isNotBlank(),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.send),
-                            )
-                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

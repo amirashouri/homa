@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +32,13 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +68,6 @@ fun ConversationRowItem(
     conversation: Conversation,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    loadDetails: Boolean = true,
     selected: Boolean = false,
     selectionMode: Boolean = false,
     onArchive: (() -> Unit)? = null,
@@ -78,23 +82,29 @@ fun ConversationRowItem(
     onToggleMute: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val label by produceState(
-        initialValue = ContactUtils.cachedDisplayName(conversation.address)
-            ?: conversation.address,
-        conversation.address,
-        loadDetails,
-    ) {
-        if (!loadDetails) return@produceState
-        val name = withContext(Dispatchers.IO) {
-            ContactUtils.displayName(context, conversation.address)
+    var label by remember(conversation.address) {
+        mutableStateOf(
+            ContactUtils.cachedDisplayName(conversation.address) ?: conversation.address
+        )
+    }
+
+    LaunchedEffect(conversation.address) {
+        if (ContactUtils.cachedDisplayName(conversation.address) == null) {
+            delay(150)
+            val name = withContext(Dispatchers.IO) {
+                ContactUtils.displayName(context, conversation.address)
+            }
+            if (name != null) {
+                label = name
+            }
         }
-        if (name != null) value = name
     }
     val scope = rememberCoroutineScope()
     val archiveAction = onArchive ?: onUnarchive
 
-    val dismissState = rememberSwipeToDismissBoxState()
-    SwipeToDismissBox(
+    Column {
+        val dismissState = rememberSwipeToDismissBoxState()
+        SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = archiveAction != null,
         enableDismissFromEndToStart = onDelete != null,
@@ -158,7 +168,6 @@ fun ConversationRowItem(
                 ContactAvatar(
                     address = conversation.address,
                     label = label,
-                    loadPhoto = loadDetails,
                 )
             }
 
@@ -245,6 +254,8 @@ fun ConversationRowItem(
             }
         }
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
 }
 
 @Composable
