@@ -45,6 +45,20 @@ naive filters. Everything must work **fully offline**.
 7. **Persian-first UI.** Android supports RTL and ships `values-fa`; iOS uses
    SwiftUI leading/trailing layout. Keep both RTL and LTR readable.
 
+## Commit authorship — never add yourself
+
+Agents must not appear in the project's history or contributor list.
+Authorship belongs to the human owner of the repository, and only to them:
+
+- No `Co-Authored-By:` trailers naming an agent, tool, model or vendor.
+- No `🤖 Generated with …` or similar attribution footers.
+- No agent name, email or bot account in the message body.
+- No `--author` / `--committer` overrides, and no `user.name`/`user.email`
+  changes in the repository config.
+
+A commit message describes what changed and why. If a tool helped, that is
+implicit and does not belong in the history.
+
 ## Repository layout
 
 ```
