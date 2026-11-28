@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
@@ -99,7 +100,11 @@ fun MessageBubble(
             Text(
                 text = messageText(message.body, highlightedQuery),
                 color = textColor,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    // A Persian message reads right to left inside its bubble even
+                    // when the app itself is in English; the bubble keeps its side.
+                    textDirection = TextDirection.Content,
+                ),
             )
             Row(
                 modifier = Modifier.align(Alignment.End),

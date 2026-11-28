@@ -214,6 +214,7 @@ Toolchain notes:
 | In-thread search and links | `ui/thread/ThreadSearchBar.kt`, `ui/thread/MessageText.kt`, `ui/common/MessageLinks.kt` |
 | Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
 | Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
+| Android text direction (Persian RTL) | `ui/common/TextFieldStyles.kt`, `ui/thread/MessageBubble.kt`, `util/KeyboardLanguage.kt` |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `ui/rules/RuleEditorDialog.kt`, `ui/rules/RuleTarget.kt` |
 | Android settings screen | `ui/settings/SettingsScreen.kt`, `data/SettingsStore.kt` |
 | Android permission onboarding | `ui/settings/PermissionsScreen.kt`, `util/AppPermissions.kt`, `util/DefaultSms.kt` |
@@ -236,6 +237,12 @@ Toolchain notes:
 - Android UI uses Material 3 components and color roles directly. Do not add
   wrappers like `HomaButton` or custom palettes outside `ui/theme/Color.kt`;
   dynamic color is enabled on Android 12+.
+- Compose resolves an unset `TextStyle.textDirection` to the app's layout
+  direction, not to the text's own script. Anything that shows user-written
+  Persian must ask for `TextDirection.Content` (or `ContentOrRtl`/`ContentOrLtr`),
+  otherwise the text is forced left-to-right and left-aligned. The composer also
+  reads the IME language while it is focused and empty so a Persian keyboard
+  starts the caret on the right; do not poll it while text is present.
 - iOS extensions are memory-constrained and time-limited; keep the extension
   path minimal and never add heavy work there.
 - The iOS filter extension only sees messages from senders **not in contacts**,

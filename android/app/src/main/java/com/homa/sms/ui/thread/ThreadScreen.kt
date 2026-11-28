@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -84,7 +83,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -602,8 +600,6 @@ fun ThreadScreen(
                     placeholder = stringResource(R.string.type_message),
                     maxLines = 4,
                     focusRequester = composerFocus,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    onImeAction = { sendDraft() },
                     trailingContent = {
                         if (draft.isNotBlank()) {
                             if (analysis.segments > 0) {

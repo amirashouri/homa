@@ -35,8 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,11 +46,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
+import com.homa.sms.util.KeyboardLanguage
+import kotlinx.coroutines.delay
 
 /**
  * Borderless, pill-shaped composer matching the Google Messages send bar:
@@ -64,7 +70,10 @@ fun MessageComposerField(
     placeholder: String? = null,
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
-    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+    // Multiline drafting: the keyboard's return key breaks the line instead of
+    // sending, so a half-written message is never sent by accident. The pill's
+    // send button stays the only way to send.
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
     onImeAction: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
@@ -72,6 +81,11 @@ fun MessageComposerField(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
     val state = rememberControlledTextState(value, onValueChange)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // A Persian keyboard opens the composer with the caret on the right even
+    // though the app itself is in English; typed text decides on its own.
+    val textDirection = rememberInputTextDirection(focused && state.text.isEmpty())
     Column(modifier) {
         // Counter, schedule and SIM controls sit above the pill so the text
         // field keeps the full width of the row; inside it they squeezed the
@@ -102,10 +116,11 @@ fun MessageComposerField(
                     Modifier.weight(1f)
                 },
                 textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
-                    .copy(color = colors.onSurface),
+                    .copy(color = colors.onSurface, textDirection = textDirection),
                 cursorBrush = SolidColor(colors.primary),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
                 keyboardOptions = keyboardOptions,
+                interactionSource = interactionSource,
                 onKeyboardAction = keyboardActionHandler(keyboardOptions, onImeAction),
                 decorator = TextFieldDecorator { innerTextField ->
                     Row(
@@ -119,7 +134,16 @@ fun MessageComposerField(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(vertical = 10.dp),
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 10.dp, end = 8.dp),
+                            // The decoration box is measured with minWidth = 0, which
+                            // shrink-wraps the paragraph to its own text. Filling the
+                            // width keeps a short or empty right-to-left draft against
+                            // the field's right edge instead of floating mid-pill. The
+                            // trailing inset keeps a right-aligned draft off the send
+                            // button; it follows the layout direction, so it stays on
+                            // the button's side when the app is mirrored.
+                            propagateMinConstraints = true,
                         ) {
                             if (state.text.isEmpty() && placeholder != null) {
                                 Text(
@@ -172,6 +196,7 @@ fun UnderlinedTextField(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val state = rememberControlledTextState(value, onValueChange)
+    val textDirection = rememberInputTextDirection(focused && state.text.isEmpty())
     BasicTextField(
         state = state,
         modifier = if (focusRequester != null) {
@@ -180,7 +205,7 @@ fun UnderlinedTextField(
             modifier
         },
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
-            .copy(color = colors.onSurface),
+            .copy(color = colors.onSurface, textDirection = textDirection),
         cursorBrush = SolidColor(colors.primary),
         lineLimits = if (singleLine) {
             TextFieldLineLimits.SingleLine
@@ -226,6 +251,50 @@ fun UnderlinedTextField(
             }
         },
     )
+}
+
+/**
+ * Paragraph direction for an input whose text cannot decide on its own, such as
+ * an empty composer.
+ *
+ * With text, [TextDirection.ContentOrRtl] and [TextDirection.ContentOrLtr] both
+ * follow the first strong character, so a Persian paragraph reads right to left
+ * and a pasted English one still reads left to right. The two only differ when
+ * the text is empty: they then pick the keyboard's own language instead of the
+ * app's layout direction, which is what puts the caret on the right edge for a
+ * Persian keyboard (the app itself is often in English). When the IME cannot
+ * report its language, [TextDirection.Content] keeps the app's direction.
+ *
+ * [polling] should be true while the field is focused and empty: the keyboard
+ * language can change without any text or focus event, so the only way to
+ * notice is to ask the IME. Nothing polls once typing starts.
+ */
+@Composable
+private fun rememberInputTextDirection(polling: Boolean): TextDirection {
+    val context = LocalContext.current
+    var keyboardIsRtl by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(polling) {
+        if (!polling) return@LaunchedEffect
+        while (true) {
+            keyboardIsRtl = KeyboardLanguage.currentIsRtl(context)
+            delay(KEYBOARD_LANGUAGE_POLL_MS)
+        }
+    }
+    return inputTextDirection(keyboardIsRtl)
+}
+
+/** How often an empty focused field re-reads the keyboard language. */
+private const val KEYBOARD_LANGUAGE_POLL_MS = 400L
+
+/**
+ * Maps the keyboard's language to the input's paragraph direction: follow the
+ * typed content, and fall back to the keyboard's own direction when the field
+ * is empty. Without a keyboard answer, the app's layout direction wins.
+ */
+internal fun inputTextDirection(keyboardIsRtl: Boolean?): TextDirection = when (keyboardIsRtl) {
+    true -> TextDirection.ContentOrRtl
+    false -> TextDirection.ContentOrLtr
+    null -> TextDirection.Content
 }
 
 /**
