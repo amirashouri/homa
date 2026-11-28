@@ -14,12 +14,12 @@
 
 <div dir="ltr" align="center">
 
-![Platform](https://shields.io)
-![Core](https://shields.io)
-![Privacy](https://shields.io)
-![Telemetry](https://shields.io)
-![License](https://shields.io)
-![Stars](https://shields.io)
+![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-0a7980?style=flat-square)
+![Core](https://img.shields.io/badge/Core-Rust-dea584?style=flat-square&logo=rust&logoColor=white)
+![Privacy](https://img.shields.io/badge/Privacy-100%25%20offline-2ea44f?style=flat-square)
+![Telemetry](https://img.shields.io/badge/Telemetry-none-2ea44f?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-3da639?style=flat-square)
+![Stars](https://img.shields.io/github/stars/amirashouri/homa?style=flat-square&color=0a7980&label=stars)
 
 <br>
 
@@ -56,7 +56,7 @@
 
 هما **هیچ‌گونه** اطلاعاتی را جمع‌آوری، ذخیره یا به خارج از گوشی ارسال نمی‌کند. متن پیامک‌ها و قوانین فیلتر شما تنها در حافظهٔ داخلی گوشی و در یک فایل تنظیمات محلی (`homa_rules.json`) نگهداری می‌شوند.
 
-<div align="center">
+<div align="left">
 
 | بخش | وضعیت |
 | :--- | :---: |
@@ -86,7 +86,7 @@
 
 </div>
 
-<div dir="ltr" align="center">
+<div dir="ltr" align="left">
 
 ```text
 Incoming SMS
