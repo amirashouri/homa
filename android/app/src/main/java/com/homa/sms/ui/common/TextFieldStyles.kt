@@ -3,6 +3,7 @@ package com.homa.sms.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,67 +66,89 @@ fun MessageComposerField(
     focusRequester: FocusRequester? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
     onImeAction: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
     val state = rememberControlledTextState(value, onValueChange)
-    BasicTextField(
-        state = state,
-        modifier = if (focusRequester != null) {
-            modifier.focusRequester(focusRequester)
-        } else {
-            modifier
-        },
-        textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
-            .copy(color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
-        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = keyboardActionHandler(keyboardOptions, onImeAction),
-        decorator = TextFieldDecorator { innerTextField ->
+    Column(modifier) {
+        // Counter, schedule and SIM controls sit above the pill so the text
+        // field keeps the full width of the row; inside it they squeezed the
+        // input down to a sliver on a normal phone.
+        if (trailingContent != null) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(colors.surfaceContainerHighest)
-                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 10.dp),
-                ) {
-                    if (state.text.isEmpty() && placeholder != null) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (trailingContent != null) {
-                    trailingContent()
-                }
-                FilledIconButton(
-                    onClick = onSend,
-                    enabled = sendEnabled,
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(R.string.send),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                trailingContent()
             }
-        },
-    )
+        }
+        // The leading control (emoji) shares this row with the pill, so it
+        // centres against the field instead of the counter row above it.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingContent != null) {
+                leadingContent()
+            }
+            BasicTextField(
+                state = state,
+                modifier = if (focusRequester != null) {
+                    Modifier.weight(1f).focusRequester(focusRequester)
+                } else {
+                    Modifier.weight(1f)
+                },
+                textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
+                    .copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction = keyboardActionHandler(keyboardOptions, onImeAction),
+                decorator = TextFieldDecorator { innerTextField ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(colors.surfaceContainerHighest)
+                            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 10.dp),
+                        ) {
+                            if (state.text.isEmpty() && placeholder != null) {
+                                Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                        FilledIconButton(
+                            onClick = onSend,
+                            enabled = sendEnabled,
+                            modifier = Modifier.size(40.dp),
+                            shape = CircleShape,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = stringResource(R.string.send),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
 }
 
 /**

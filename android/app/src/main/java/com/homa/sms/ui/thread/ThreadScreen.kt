@@ -581,92 +581,89 @@ fun ThreadScreen(
                         onDismiss = { dismissedFailureId = failed.id },
                     )
                 }
-                Row(
+                MessageComposerField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    onSend = { sendDraft() },
+                    sendEnabled = draft.isNotBlank() && recipient.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .navigationBarsPadding()
                         .imePadding(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { emojiOpen = true }) {
-                        Icon(
-                            Icons.Default.EmojiEmotions,
-                            contentDescription = stringResource(R.string.emoji_picker),
-                        )
-                    }
-                    MessageComposerField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        onSend = { sendDraft() },
-                        sendEnabled = draft.isNotBlank() && recipient.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        placeholder = stringResource(R.string.type_message),
-                        maxLines = 4,
-                        focusRequester = composerFocus,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        onImeAction = { sendDraft() },
-                        trailingContent = {
-                            if (draft.isNotBlank()) {
-                                if (analysis.segments > 0) {
-                                    val counterText = "${analysis.remaining}/${analysis.segments}" +
-                                        if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
-                                    TextButton(
-                                        onClick = { infoOpen = true },
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                    ) {
-                                        Text(
-                                            counterText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { openSchedulePicker() },
+                    leadingContent = {
+                        IconButton(onClick = { emojiOpen = true }) {
+                            Icon(
+                                Icons.Default.EmojiEmotions,
+                                contentDescription = stringResource(R.string.emoji_picker),
+                            )
+                        }
+                    },
+                    placeholder = stringResource(R.string.type_message),
+                    maxLines = 4,
+                    focusRequester = composerFocus,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    onImeAction = { sendDraft() },
+                    trailingContent = {
+                        if (draft.isNotBlank()) {
+                            if (analysis.segments > 0) {
+                                val counterText = "${analysis.remaining}/${analysis.segments}" +
+                                    if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
+                                TextButton(
+                                    onClick = { infoOpen = true },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Default.Schedule,
-                                        contentDescription = stringResource(R.string.schedule_message),
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Text(
+                                        counterText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                            if (viewModel.sims.size > 1) {
-                                Box {
-                                    TextButton(
-                                        onClick = { simMenuOpen = true },
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                    ) {
-                                        val label = viewModel.sims.firstOrNull {
-                                            it.subscriptionId == selectedSubscriptionId
-                                        }?.label ?: stringResource(R.string.sim_slot)
-                                        Text(
-                                            label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
+                            IconButton(
+                                onClick = { openSchedulePicker() },
+                            ) {
+                                Icon(
+                                    Icons.Default.Schedule,
+                                    contentDescription = stringResource(R.string.schedule_message),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (viewModel.sims.size > 1) {
+                            Box {
+                                TextButton(
+                                    onClick = { simMenuOpen = true },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                ) {
+                                    val label = viewModel.sims.firstOrNull {
+                                        it.subscriptionId == selectedSubscriptionId
+                                    }?.label ?: stringResource(R.string.sim_slot)
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = simMenuOpen,
+                                    onDismissRequest = { simMenuOpen = false },
+                                ) {
+                                    viewModel.sims.forEach { sim ->
+                                        DropdownMenuItem(
+                                            text = { Text(sim.label) },
+                                            onClick = {
+                                                viewModel.selectSubscription(sim.subscriptionId)
+                                                simMenuOpen = false
+                                            },
                                         )
-                                    }
-                                    DropdownMenu(
-                                        expanded = simMenuOpen,
-                                        onDismissRequest = { simMenuOpen = false },
-                                    ) {
-                                        viewModel.sims.forEach { sim ->
-                                            DropdownMenuItem(
-                                                text = { Text(sim.label) },
-                                                onClick = {
-                                                    viewModel.selectSubscription(sim.subscriptionId)
-                                                    simMenuOpen = false
-                                                },
-                                            )
-                                        }
                                     }
                                 }
                             }
-                        },
-                    )
-                }
+                        }
+                    },
+                )
             }
         }
     }
