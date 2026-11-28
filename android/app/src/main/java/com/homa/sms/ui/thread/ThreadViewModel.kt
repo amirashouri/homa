@@ -16,6 +16,8 @@ import com.homa.sms.util.SimInfo
 import com.homa.sms.util.SimUtils
 import com.homa.sms.SmsScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,6 +75,16 @@ class ThreadViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Latest outgoing message that failed, for the retry banner. */
+    val failedMessage: StateFlow<MessageEntity?> = _recipient
+        .flatMapLatest { address ->
+            if (address.isBlank()) flowOf(null) else repository.observeLatestFailed(address)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private var pendingDeleteJob: Job? = null
+    private var pendingDeleteMessages: List<MessageEntity> = emptyList()
+
     val messages: Flow<PagingData<MessageEntity>> =
         combine(threadId, _recipient, _searchQuery) { id, address, query ->
             Triple(id, address, query)
@@ -82,13 +94,13 @@ class ThreadViewModel(
                 Pager(
                     PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
                 ) {
-                    when {
-                        query.isNotBlank() && id > 0 ->
+                    when (threadQuery(id, query)) {
+                        ThreadQuery.THREAD_SEARCH ->
                             repository.pagingThreadSearch(id, query)
-                        query.isNotBlank() ->
+                        ThreadQuery.ADDRESS_SEARCH ->
                             repository.pagingThreadSearchByAddress(address, query)
-                        id > 0 -> repository.pagingThread(id)
-                        else -> repository.pagingThreadByAddress(address)
+                        ThreadQuery.THREAD -> repository.pagingThread(id)
+                        ThreadQuery.ADDRESS -> repository.pagingThreadByAddress(address)
                     }
                 }.flow
             }
@@ -162,6 +174,37 @@ class ThreadViewModel(
         viewModelScope.launch { repository.deleteMessage(message) }
     }
 
+    /**
+     * Waits out the snackbar window before deleting, so Undo only has to cancel
+     * the job. A second delete commits the previous batch immediately.
+     */
+    fun deleteMessagesWithUndo(messages: List<MessageEntity>) {
+        if (messages.isEmpty()) return
+        pendingDeleteJob?.let { job ->
+            job.cancel()
+            commitDelete(pendingDeleteMessages)
+        }
+        pendingDeleteMessages = messages
+        pendingDeleteJob = viewModelScope.launch {
+            delay(UNDO_WINDOW_MS)
+            commitDelete(messages)
+            pendingDeleteMessages = emptyList()
+            pendingDeleteJob = null
+        }
+    }
+
+    fun undoDeleteMessages() {
+        pendingDeleteJob?.cancel()
+        pendingDeleteJob = null
+        pendingDeleteMessages = emptyList()
+    }
+
+    private fun commitDelete(messages: List<MessageEntity>) {
+        viewModelScope.launch {
+            messages.forEach { repository.deleteMessage(it) }
+        }
+    }
+
     fun retry(message: MessageEntity) {
         viewModelScope.launch { repository.retryMessage(message) }
     }
@@ -227,7 +270,7 @@ class ThreadViewModel(
         viewModelScope.launch {
             repository.setSpamForAddress(address, spam)
             addSenderRule(address, whitelist = !spam)
-            if (!spam) removeSenderRule(address, whitelist = false)
+            removeSenderRule(address, whitelist = spam)
         }
     }
 
@@ -281,4 +324,22 @@ class ThreadViewModel(
             }.let(rules::save)
         }
     }
+
+    companion object {
+        private const val UNDO_WINDOW_MS = 4_000L
+    }
+}
+
+/** Which paging source a thread screen must use (7.1.6). */
+internal enum class ThreadQuery { THREAD, THREAD_SEARCH, ADDRESS, ADDRESS_SEARCH }
+
+/**
+ * `threadId = 0` means the provider write failed, so loading that id would mix
+ * unrelated senders into one screen. Fall back to the address-keyed query.
+ */
+internal fun threadQuery(threadId: Long, query: String): ThreadQuery = when {
+    query.isNotBlank() && threadId > 0 -> ThreadQuery.THREAD_SEARCH
+    query.isNotBlank() -> ThreadQuery.ADDRESS_SEARCH
+    threadId > 0 -> ThreadQuery.THREAD
+    else -> ThreadQuery.ADDRESS
 }

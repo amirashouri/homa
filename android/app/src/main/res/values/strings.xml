@@ -108,6 +108,7 @@
     <string name="blocked">Blocked</string>
     <string name="search_in_conversation">Search in conversation</string>
     <string name="no_messages_found">No matching messages</string>
+    <string name="empty_thread">No messages yet</string>
     <string name="previous_match">Previous match</string>
     <string name="next_match">Next match</string>
     <string name="close_search">Close search</string>
@@ -308,4 +309,32 @@
     <string name="sandbox_kind_fallback">no rule matched</string>
     <string name="sandbox_fallback_note">Messages are allowed when no rule matches (fail open).</string>
     <string name="sandbox_on_device_note">Evaluated on-device with your current rules.</string>
+
+    <!-- Platform integration (7.7) -->
+    <string name="shortcut_new_message_short">New message</string>
+    <string name="shortcut_new_message_long">Write a new message</string>
+    <string name="shortcut_spam_short">Spam</string>
+    <string name="shortcut_spam_long">Open spam and blocked</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search all messages</string>
+
+    <string name="widget_description">Inbox unread count</string>
+    <string name="widget_label">unread</string>
+    <string name="widget_all_read">All caught up</string>
+
+    <string name="load_error_title">Could not load messages</string>
+    <string name="load_error_body">Your messages stay on this device. Try loading them again.</string>
+    <string name="load_again">Try again</string>
+    <string name="send_failed_banner">Message not sent</string>
+    <string name="send_failed_hint">Check your signal or SIM, then retry.</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="messages_deleted">%1$d messages deleted</string>
+    <string name="conversation_moved_spam">Moved to spam</string>
+    <string name="conversation_moved_inbox">Moved to Inbox</string>
+    <string name="open_conversation">Open conversation</string>
+    <string name="select_conversation">Select conversation</string>
+    <string name="pinned">Pinned</string>
+    <string name="selected">Selected</string>
+    <string name="not_selected">Not selected</string>
+    <string name="message_status">Message status</string>
 </resources>

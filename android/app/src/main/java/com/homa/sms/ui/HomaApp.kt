@@ -30,12 +30,17 @@ import com.homa.sms.ui.settings.PermissionsScreen
 import com.homa.sms.ui.settings.SettingsScreen
 import com.homa.sms.ui.thread.ThreadScreen
 
+private const val SHORTCUT_NEW_MESSAGE = "new_message"
+private const val SHORTCUT_OPEN_SPAM = "open_spam"
+private const val SHORTCUT_SEARCH = "search"
+
 @Composable
 fun HomaApp(
     initialAddress: String?,
     initialThreadId: Long,
     initialAddresses: List<String> = emptyList(),
     initialBody: String? = null,
+    initialShortcut: String? = null,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -72,6 +77,7 @@ fun HomaApp(
             addresses.size > 1 ->
                 "newMessage?body=${Uri.encode(draft)}&recipients=${Uri.encode(addresses.joinToString(","))}"
             draft.isNotBlank() -> "newMessage?body=${Uri.encode(draft)}"
+            initialShortcut == SHORTCUT_NEW_MESSAGE -> "newMessage"
             else -> "conversations"
         }
 
@@ -87,6 +93,8 @@ fun HomaApp(
                     onNewMessage = { navController.navigate("newMessage") },
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenPermissions = { navController.navigate("settings/permissions") },
+                    initialSpamTab = initialShortcut == SHORTCUT_OPEN_SPAM,
+                    initialSearch = initialShortcut == SHORTCUT_SEARCH,
                 )
             }
             composable("archived") {

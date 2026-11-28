@@ -8,6 +8,7 @@ import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.MessageSync
 import com.homa.sms.data.SettingsStore
+import com.homa.sms.widget.UnreadWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,10 @@ class HomaApplication : Application() {
         ensureDefaultRules()
         MessageSync.start(this)
         enforceRetention()
+        // Keep the share sheet and home-screen widget current even when the
+        // startup sync takes the fast path.
+        ShareTargets.requestPublish(this)
+        UnreadWidget.requestUpdate(this)
     }
 
     /** Applies the local auto-delete policy (7.6.9) on every cold start. */

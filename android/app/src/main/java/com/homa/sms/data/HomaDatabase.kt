@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MessageEntity::class, ThreadEntity::class, ScheduledMessageEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class HomaDatabase : RoomDatabase() {
@@ -130,6 +130,24 @@ abstract class HomaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Composite indices for the two hot list queries: thread paging
+         * (threadId + timestamp) and the grouped conversation list
+         * (isSpam + address + timestamp).
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_messages_threadId_timestamp " +
+                        "ON messages (threadId, timestamp)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_messages_isSpam_address_timestamp " +
+                        "ON messages (isSpam, address, timestamp)"
+                )
+            }
+        }
+
         fun get(context: Context): HomaDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -137,7 +155,13 @@ abstract class HomaDatabase : RoomDatabase() {
                     HomaDatabase::class.java,
                     "homa_messages.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                    )
                     .build()
                     .also { instance = it }
             }

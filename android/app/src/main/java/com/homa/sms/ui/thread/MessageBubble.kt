@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -160,12 +162,23 @@ private fun StatusIcon(status: String, tint: Color, onClick: () -> Unit) {
             Icons.Default.ErrorOutline to R.string.message_failed
         else -> return
     }
-    Icon(
-        icon,
-        contentDescription = stringResource(description),
+    // The icon is 14dp so it stays quiet next to the timestamp, but the touch
+    // target expands to the Material 48dp minimum and is labelled for TalkBack.
+    Box(
         modifier = Modifier
-            .size(14.dp)
-            .clickable(onClick = onClick),
-        tint = tint,
-    )
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(
+                onClickLabel = stringResource(R.string.message_status),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = stringResource(description),
+            modifier = Modifier.size(14.dp),
+            tint = tint,
+        )
+    }
 }

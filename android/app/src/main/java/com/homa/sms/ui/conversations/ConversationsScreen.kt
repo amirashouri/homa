@@ -85,12 +85,14 @@ fun ConversationsScreen(
     onNewMessage: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
+    initialSpamTab: Boolean = false,
+    initialSearch: Boolean = false,
 ) {
     val context = LocalContext.current
     val viewModel: ConversationsViewModel = viewModel()
     val settings by SettingsStore.get(context).settings.collectAsState()
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var searchActive by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableIntStateOf(if (initialSpamTab) 1 else 0) }
+    var searchActive by remember { mutableStateOf(initialSearch) }
     var showListMenu by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var notificationsEnabled by remember {
@@ -138,6 +140,8 @@ fun ConversationsScreen(
     val archivedMessage = stringResource(R.string.conversation_archived)
     val deletedMessage = stringResource(R.string.conversation_deleted)
     val mutedMessage = stringResource(R.string.conversation_muted)
+    val movedSpamMessage = stringResource(R.string.conversation_moved_spam)
+    val movedInboxMessage = stringResource(R.string.conversation_moved_inbox)
 
     fun showUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
@@ -227,8 +231,13 @@ fun ConversationsScreen(
                         clearSelection()
                     },
                     onMove = {
-                        viewModel.setSpam(selected.values.toList(), isSpam = !isSpamTab)
+                        val targets = selected.values.toList()
+                        val toSpam = !isSpamTab
+                        viewModel.setSpam(targets, isSpam = toSpam)
                         clearSelection()
+                        showUndo(if (toSpam) movedSpamMessage else movedInboxMessage) {
+                            viewModel.undoSpam(targets, movedToSpam = toSpam)
+                        }
                     },
                     onDelete = {
                         viewModel.deleteWithUndo(selected.values.toList())
@@ -345,9 +354,23 @@ fun ConversationsScreen(
                             showUndo(deletedMessage) { viewModel.undoDelete() }
                         }
                     }
-                    val onNotSpamLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.unspamAndWhitelist(conversation.address) } }
+                    val onNotSpamLambda: (Conversation) -> Unit = remember(movedInboxMessage) {
+                        { conversation ->
+                            viewModel.unspamAndWhitelist(conversation.address)
+                            showUndo(movedInboxMessage) {
+                                viewModel.undoSpam(listOf(conversation), movedToSpam = false)
+                            }
+                        }
+                    }
                     val onBlockLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.blockSender(conversation.address, conversation.threadId) } }
-                    val onMarkAsSpamLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markAsSpam(conversation) } }
+                    val onMarkAsSpamLambda: (Conversation) -> Unit = remember(movedSpamMessage) {
+                        { conversation ->
+                            viewModel.markAsSpam(conversation)
+                            showUndo(movedSpamMessage) {
+                                viewModel.undoSpam(listOf(conversation), movedToSpam = true)
+                            }
+                        }
+                    }
                     val onMarkReadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markRead(conversation) } }
                     val onMarkUnreadLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.markUnread(conversation) } }
                     val onTogglePinLambda: (Conversation) -> Unit = remember { { conversation -> viewModel.togglePinned(conversation) } }

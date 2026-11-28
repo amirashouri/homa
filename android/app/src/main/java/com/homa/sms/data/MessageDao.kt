@@ -214,6 +214,19 @@ interface MessageDao {
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = 0 ORDER BY timestamp DESC LIMIT 50")
     suspend fun recentInboxAddresses(): List<String>
 
+    /** Most recent non-spam conversations, for direct-share targets. */
+    @Query(
+        "SELECT address FROM messages WHERE isSpam = 0 AND address != '' " +
+            "GROUP BY address ORDER BY MAX(timestamp) DESC LIMIT :limit"
+    )
+    suspend fun recentConversationAddresses(limit: Int): List<String>
+
+    @Query(
+        "SELECT * FROM messages WHERE address = :address AND incoming = 0 " +
+            "AND status = 'FAILED' ORDER BY timestamp DESC, id DESC LIMIT 1"
+    )
+    fun observeLatestFailed(address: String): Flow<MessageEntity?>
+
     @Query("DELETE FROM messages WHERE timestamp < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long): Int
 

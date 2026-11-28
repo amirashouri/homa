@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         val initialThreadId = intent.getLongExtra("threadId", -1L)
         val initialAddresses = intent.getStringArrayListExtra("addresses").orEmpty()
         val initialBody = intent.getStringExtra("body")
+        val initialShortcut = intent.getStringExtra("homaShortcut")
 
         setContent {
             val settings by SettingsStore.get(applicationContext).settings.collectAsState()
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     initialThreadId = initialThreadId,
                     initialAddresses = initialAddresses,
                     initialBody = initialBody,
+                    initialShortcut = initialShortcut,
                 )
             }
         }

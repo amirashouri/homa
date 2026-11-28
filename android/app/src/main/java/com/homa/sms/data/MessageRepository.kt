@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony
 import androidx.paging.PagingSource
+import com.homa.sms.ShareTargets
 import com.homa.sms.util.Notifications
 import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
@@ -49,11 +50,21 @@ class MessageRepository(private val context: Context) {
     fun observeIsSpam(address: String): Flow<Boolean> =
         dao.observeIsSpam(address).map { it == 1 }
 
+    fun observeLatestFailed(address: String): Flow<MessageEntity?> =
+        dao.observeLatestFailed(address)
+
     suspend fun firstUnreadTimestamp(address: String): Long? = withContext(Dispatchers.IO) {
         dao.firstUnreadTimestamp(address)
     }
 
-    suspend fun syncNow() = MessageSync.sync(context)
+    suspend fun syncNow() {
+        withContext(Dispatchers.IO) {
+            MessageSync.sync(context)
+            // Recent conversations feed the direct-share targets; refresh them
+            // after the mirror has caught up with the provider.
+            runCatching { ShareTargets.publish(context) }
+        }
+    }
 
     /**
      * Marks a conversation read locally and in the provider (best effort), and

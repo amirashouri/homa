@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +86,11 @@ fun ConversationRowItem(
     compact: Boolean = false,
 ) {
     val context = LocalContext.current
+    val openLabel = stringResource(R.string.open_conversation)
+    val selectLabel = stringResource(R.string.select_conversation)
+    val selectedLabel = stringResource(R.string.selected)
+    val notSelectedLabel = stringResource(R.string.not_selected)
+    val pinnedLabel = stringResource(R.string.pinned)
     var label by remember(conversation.address) {
         mutableStateOf(
             ContactUtils.cachedDisplayName(conversation.address) ?: conversation.address
@@ -160,7 +167,14 @@ fun ConversationRowItem(
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick,
+                    onClickLabel = if (selectionMode) selectLabel else openLabel,
+                    onLongClickLabel = if (selectionMode) null else selectLabel,
                 )
+                .semantics {
+                    if (selectionMode) {
+                        stateDescription = if (selected) selectedLabel else notSelectedLabel
+                    }
+                }
                 .padding(
                     horizontal = 16.dp,
                     vertical = if (compact) 6.dp else 10.dp,
@@ -210,7 +224,7 @@ fun ConversationRowItem(
                     if (conversation.pinned) {
                         Icon(
                             Icons.Default.PushPin,
-                            contentDescription = null,
+                            contentDescription = pinnedLabel,
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

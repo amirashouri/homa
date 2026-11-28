@@ -19,6 +19,7 @@ import com.homa.sms.NotificationActionReceiver
 import com.homa.sms.R
 import com.homa.sms.data.HomaDatabase
 import com.homa.sms.data.ThreadEntity
+import com.homa.sms.widget.UnreadWidget
 
 object Notifications {
 
@@ -161,6 +162,7 @@ object Notifications {
 
     fun clearAll(context: Context) {
         NotificationManagerCompat.from(context).cancelAll()
+        UnreadWidget.requestUpdate(context)
     }
 
     /**
@@ -168,6 +170,9 @@ object Notifications {
      * launchers that derive badges from active notifications.
      */
     suspend fun refreshSummary(context: Context) {
+        // The unread widget follows the same local count, and must also update
+        // when the summary is about to be cancelled.
+        runCatching { UnreadWidget.update(context) }
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) {
             manager.cancel(SUMMARY_ID)

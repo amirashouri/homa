@@ -308,4 +308,33 @@
     <string name="sandbox_kind_fallback">هیچ قانونی مطابقت نداشت</string>
     <string name="sandbox_fallback_note">وقتی هیچ قانونی مطابقت ندارد، پیام مجاز است (باز گذاشتن در خطا).</string>
     <string name="sandbox_on_device_note">ارزیابی روی دستگاه و با قوانین فعلی شما.</string>
+
+    <!-- یکپارچگی با سیستم (۷.۷) -->
+    <string name="shortcut_new_message_short">پیام جدید</string>
+    <string name="shortcut_new_message_long">نوشتن پیام جدید</string>
+    <string name="shortcut_spam_short">هرزنامه</string>
+    <string name="shortcut_spam_long">باز کردن هرزنامه و مسدودها</string>
+    <string name="shortcut_search_short">جستجو</string>
+    <string name="shortcut_search_long">جستجوی همهٔ پیام‌ها</string>
+
+    <string name="widget_description">تعداد پیام‌های خوانده‌نشدهٔ صندوق ورودی</string>
+    <string name="widget_label">خوانده‌نشده</string>
+    <string name="widget_all_read">همه خوانده شده‌اند</string>
+
+    <string name="load_error_title">پیام‌ها بارگیری نشدند</string>
+    <string name="load_error_body">پیام‌های شما روی همین دستگاه می‌مانند. دوباره تلاش کنید.</string>
+    <string name="load_again">تلاش دوباره</string>
+    <string name="send_failed_banner">پیام ارسال نشد</string>
+    <string name="send_failed_hint">آنتن یا سیم‌کارت را بررسی کنید و دوباره بفرستید.</string>
+    <string name="dismiss">بستن</string>
+    <string name="messages_deleted">%1$d پیام حذف شد</string>
+    <string name="conversation_moved_spam">به هرزنامه منتقل شد</string>
+    <string name="conversation_moved_inbox">به صندوق ورودی منتقل شد</string>
+    <string name="open_conversation">باز کردن گفتگو</string>
+    <string name="select_conversation">انتخاب گفتگو</string>
+    <string name="pinned">سنجاق‌شده</string>
+    <string name="selected">انتخاب‌شده</string>
+    <string name="not_selected">انتخاب‌نشده</string>
+    <string name="message_status">وضعیت پیام</string>
+    <string name="empty_thread">هنوز پیامی نیست</string>
 </resources>

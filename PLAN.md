@@ -239,13 +239,20 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 7.7 Platform integration and polish
 
-- [ ] **7.7.1 Share target and direct share** — accept `text/plain` shares and prefill the composer; direct-share shortcuts for frequent contacts
-- [ ] **7.7.2 App shortcuts and widget** — new message, spam, and search shortcuts; optional unread widget
-- [ ] **7.7.3 Accessibility pass** — content descriptions, 48dp touch targets, TalkBack labels, font scaling, color contrast
-- [ ] **7.7.4 Material You** — dynamic color on Android 12+, consistent dark theme, branded accent fallback
-- [ ] **7.7.5 Feedback and undo** — empty/loading/error states, undo snackbars for delete/archive/spam, send-failure banners
-- [ ] **7.7.6 Performance pass** — Paging 3, indexed queries, off-main-thread grouping, baseline profile
-- [ ] **7.7.7 Test coverage** — Room DAO tests, receiver tests, Compose UI tests for list/thread/rules, plus a regression test for 7.1.6
+> **7.7 complete (2026-11-28):** the app now accepts `text/plain` shares and
+> publishes recent conversations as Android direct-share targets; launcher
+> shortcuts and an optional unread widget read only local Room data. Room v6
+> adds the composite indices behind Paging, and Robolectric/JVM tests cover the
+> DAOs, receivers, Compose rows/bubbles, rule editor and the `threadId = 0`
+> regression.
+
+- [x] **7.7.1 Share target and direct share** — accept `text/plain` shares and prefill the composer; direct-share shortcuts for frequent contacts
+- [x] **7.7.2 App shortcuts and widget** — new message, spam, and search shortcuts; optional unread widget
+- [x] **7.7.3 Accessibility pass** — content descriptions, 48dp touch targets, TalkBack labels, font scaling, color contrast
+- [x] **7.7.4 Material You** — dynamic color on Android 12+, consistent dark theme, branded accent fallback
+- [x] **7.7.5 Feedback and undo** — empty/loading/error states, undo snackbars for delete/archive/spam, send-failure banners
+- [x] **7.7.6 Performance pass** — Paging 3, indexed queries, off-main-thread grouping, baseline profile
+- [x] **7.7.7 Test coverage** — Room DAO tests, receiver tests, Compose UI tests for list/thread/rules, plus a regression test for 7.1.6
 
 ---
 
@@ -256,6 +263,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 3. Android app (`4.1`–`4.7`) → open `android/` in Android Studio
 4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
 5. Final verification (`6.1`–`6.2`)
-6. Android parity (`7.1`–`7.7`) → 7.1–7.5 complete; continue with settings and onboarding (7.6)
+6. Android parity (`7.1`–`7.7`) → complete
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

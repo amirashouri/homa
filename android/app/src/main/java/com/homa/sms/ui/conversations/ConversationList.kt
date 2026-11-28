@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +33,7 @@ import androidx.paging.compose.LazyPagingItems
 import com.homa.sms.R
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
+import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +83,10 @@ fun ConversationList(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        }
+
+        conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> {
+            LoadErrorState(onRetry = conversations::retry)
         }
 
         conversations.itemCount == 0 && searching -> {
@@ -152,6 +158,18 @@ fun ConversationList(
                                 onToggleMute = { onToggleMute(conversation) },
                                 compact = compact,
                             )
+                    }
+                }
+                if (conversations.loadState.append is LoadState.Error) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TextButton(onClick = conversations::retry) {
+                                Text(stringResource(R.string.load_again))
+                            }
+                        }
                     }
                 }
             }

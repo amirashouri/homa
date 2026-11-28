@@ -20,6 +20,8 @@ object MessageStatus {
         Index("threadId"),
         Index("address"),
         Index("timestamp"),
+        Index(value = ["threadId", "timestamp"]),
+        Index(value = ["isSpam", "address", "timestamp"]),
         Index(value = ["providerId"], unique = true),
         Index(value = ["fingerprint"], unique = true),
     ],

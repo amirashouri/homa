@@ -34,6 +34,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
+import com.homa.sms.ui.common.LoadErrorState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +83,10 @@ fun ArchivedScreen(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.CircularProgressIndicator()
                     }
+                }
+
+                archived.itemCount == 0 && archived.loadState.refresh is LoadState.Error -> {
+                    LoadErrorState(onRetry = archived::retry)
                 }
 
                 archived.itemCount == 0 -> {

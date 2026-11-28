@@ -44,6 +44,9 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +56,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -73,12 +79,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
 import com.homa.sms.data.DraftStore
@@ -86,6 +94,7 @@ import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.ScheduledMessageEntity
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
+import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
 import com.homa.sms.util.ContactUtils
@@ -104,6 +113,7 @@ fun ThreadScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val application = context.applicationContext as Application
     val viewModel: ThreadViewModel = viewModel(
         key = "thread-${threadId ?: 0L}-${address.orEmpty()}",
@@ -126,10 +136,16 @@ fun ThreadScreen(
     val firstUnreadTimestamp by viewModel.firstUnreadTimestamp.collectAsState()
     val scheduled by viewModel.scheduled.collectAsState()
     val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
+    val failedMessage by viewModel.failedMessage.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val composerFocus = remember { FocusRequester() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoLabel = stringResource(R.string.undo)
+    val messageDeletedLabel = stringResource(R.string.message_deleted)
+    val movedSpamLabel = stringResource(R.string.conversation_moved_spam)
+    val movedInboxLabel = stringResource(R.string.conversation_moved_inbox)
 
     var draft by remember { mutableStateOf("") }
     var draftInitialized by remember { mutableStateOf(false) }
@@ -138,6 +154,7 @@ fun ThreadScreen(
     val selection = remember { mutableStateMapOf<Long, MessageEntity>() }
     var actionMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var detailsMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var dismissedFailureId by remember { mutableStateOf(-1L) }
     var menuOpen by remember { mutableStateOf(false) }
     var peopleOpen by remember { mutableStateOf(false) }
     var confirmDeleteThread by remember { mutableStateOf(false) }
@@ -287,8 +304,27 @@ fun ThreadScreen(
         }
     }
 
+    fun showUndo(message: String, onUndo: () -> Unit) {
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(message, actionLabel = undoLabel)
+            if (result == SnackbarResult.ActionPerformed) onUndo()
+        }
+    }
+
+    fun deleteMessagesWithUndo(messages: List<MessageEntity>) {
+        if (messages.isEmpty()) return
+        viewModel.deleteMessagesWithUndo(messages)
+        val label = if (messages.size == 1) {
+            messageDeletedLabel
+        } else {
+            resources.getString(R.string.messages_deleted, messages.size)
+        }
+        showUndo(label) { viewModel.undoDeleteMessages() }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             when {
                 selectionMode -> TopAppBar(
@@ -398,8 +434,13 @@ fun ThreadScreen(
                                 },
                                 onToggleSpam = {
                                     menuOpen = false
-                                    if (isSpam) viewModel.notSpam()
-                                    else viewModel.moveToSpam(true)
+                                    if (isSpam) {
+                                        viewModel.notSpam()
+                                        showUndo(movedInboxLabel) { viewModel.moveToSpam(true) }
+                                    } else {
+                                        viewModel.moveToSpam(true)
+                                        showUndo(movedSpamLabel) { viewModel.notSpam() }
+                                    }
                                 },
                                 onDelete = { menuOpen = false; confirmDeleteThread = true },
                             )
@@ -473,14 +514,47 @@ fun ThreadScreen(
                             }
                         }
                     }
+                    if (messages.loadState.append is LoadState.Error) {
+                        item {
+                            TextButton(
+                                onClick = messages::retry,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.load_again))
+                            }
+                        }
+                    }
                 }
 
-                if (searchQuery.isNotBlank() && messages.itemCount == 0) {
-                    Text(
-                        stringResource(R.string.no_messages_found),
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (messages.itemCount == 0) {
+                    when {
+                        messages.loadState.refresh is LoadState.Loading -> {
+                            CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        }
+
+                        messages.loadState.refresh is LoadState.Error -> {
+                            LoadErrorState(
+                                onRetry = messages::retry,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+
+                        searchQuery.isNotBlank() -> {
+                            Text(
+                                stringResource(R.string.no_messages_found),
+                                modifier = Modifier.align(Alignment.Center),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        else -> {
+                            Text(
+                                stringResource(R.string.empty_thread),
+                                modifier = Modifier.align(Alignment.Center),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
 
                 JumpToLatestButton(
@@ -494,6 +568,16 @@ fun ThreadScreen(
             }
 
             if (!selectionMode) {
+                val failed = failedMessage
+                if (failed != null && failed.id != dismissedFailureId) {
+                    SendFailureBanner(
+                        onRetry = {
+                            dismissedFailureId = failed.id
+                            viewModel.retry(failed)
+                        },
+                        onDismiss = { dismissedFailureId = failed.id },
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -537,7 +621,6 @@ fun ThreadScreen(
                                 }
                                 IconButton(
                                     onClick = { openSchedulePicker() },
-                                    modifier = Modifier.size(36.dp),
                                 ) {
                                     Icon(
                                         Icons.Default.Schedule,
@@ -614,8 +697,7 @@ fun ThreadScreen(
                 actionMessage = null
             },
             onDelete = {
-                viewModel.deleteMessage(message)
-                Toast.makeText(context, R.string.message_deleted, Toast.LENGTH_SHORT).show()
+                deleteMessagesWithUndo(listOf(message))
                 actionMessage = null
             },
         )
@@ -681,7 +763,7 @@ fun ThreadScreen(
             text = { Text(stringResource(R.string.confirm_delete_messages_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    selection.values.forEach(viewModel::deleteMessage)
+                    deleteMessagesWithUndo(selection.values.toList())
                     selection.clear()
                     confirmDeleteSelected = false
                 }) {
@@ -746,6 +828,48 @@ fun ThreadScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SendFailureBanner(
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.send_failed_banner),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.send_failed_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                )
+            }
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.retry))
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.dismiss),
+                )
+            }
+        }
     }
 }
 

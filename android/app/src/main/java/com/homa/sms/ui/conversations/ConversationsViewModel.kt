@@ -226,6 +226,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
                 // messages (rules edits, reinstalls) keeps this conversation
                 // where the user put it.
                 addSenderRule(it.address, whitelist = !isSpam)
+                removeSenderRule(it.address, whitelist = isSpam)
             }
         }
     }
@@ -235,12 +236,35 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     fun unspamAndWhitelist(address: String) = viewModelScope.launch {
         messages.unspam(address)
         addSenderRule(address, whitelist = true)
+        removeSenderRule(address, whitelist = false)
     }
 
     /** Moves the conversation to spam and blacklists the sender address. */
     fun markAsSpam(conversation: Conversation) = viewModelScope.launch {
         messages.setSpamForAddress(conversation.address, isSpam = true)
         addSenderRule(conversation.address, whitelist = false)
+        removeSenderRule(conversation.address, whitelist = true)
+    }
+
+    /**
+     * Reverses a spam move and the rule it wrote, so a later re-evaluation does
+     * not immediately put the conversation back.
+     */
+    fun undoSpam(conversations: List<Conversation>, movedToSpam: Boolean) {
+        viewModelScope.launch {
+            conversations.forEach { conversation ->
+                val address = conversation.address
+                if (movedToSpam) {
+                    messages.unspam(address)
+                    removeSenderRule(address, whitelist = false)
+                    addSenderRule(address, whitelist = true)
+                } else {
+                    messages.setSpamForAddress(address, isSpam = true)
+                    removeSenderRule(address, whitelist = true)
+                    addSenderRule(address, whitelist = false)
+                }
+            }
+        }
     }
 
     fun blockSender(address: String, threadId: Long = 0L) = viewModelScope.launch {
@@ -315,6 +339,24 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
                     current.copy(blacklistSenders = list + rule)
                 }
             )
+        }
+    }
+
+    private suspend fun removeSenderRule(address: String, whitelist: Boolean) {
+        runCatching {
+            val current = rules.load()
+            val updated = if (whitelist) {
+                current.copy(
+                    whitelistSenders = current.whitelistSenders
+                        .filterNot { it.pattern == address },
+                )
+            } else {
+                current.copy(
+                    blacklistSenders = current.blacklistSenders
+                        .filterNot { it.pattern == address },
+                )
+            }
+            rules.save(updated)
         }
     }
 
