@@ -23,7 +23,7 @@
 
 <br>
 
-<a href="https://github.com">
+<a href="https://github.com/amirashouri/homa/releases/latest/download/homa.apk">
   <img src="https://img.shields.io/badge/Download-Android%20APK-0a7980?style=for-the-badge&logo=android&logoColor=white" alt="دریافت نسخهٔ اندروید (APK)">
 </a>
 
@@ -39,7 +39,7 @@
 
 ## دانلود و نصب
 
-- **اندروید:** آخرین نسخهٔ فایل نصب (APK) را از [صفحهٔ انتشارها (Releases)](https://github.com) دریافت کنید. اگر هنوز نسخهٔ نهایی منتشر نشده است، می‌توانید فایل خروجی ساخت (Artifact) را از بخش [گردش‌کار انتشار اندروید (Android Release)](https://github.com) دانلود کنید *(نیازمند اندروید ۸.۰ به بالا)*.
+- **اندروید:** فایل نصب (APK) را مستقیماً [از این لینک دانلود کنید](https://github.com/amirashouri/homa/releases/latest/download/homa.apk)؛ این لینک همیشه به آخرین نسخهٔ منتشرشده اشاره می‌کند. توضیحات هر نسخه و سایر فایل‌ها در [صفحهٔ انتشارها (Releases)](https://github.com/amirashouri/homa/releases) است و خروجی خام ساخت هم در [گردش‌کار انتشار اندروید](https://github.com/amirashouri/homa/actions/workflows/android-release.yml) موجود است *(نیازمند اندروید ۸.۰ به بالا)*.
 - **iOS:** اپلیکیشن را از سورس‌کد بسازید (راهنما در بخش «ساخت و اجرا» آمده است) *(نیازمند iOS ۱۶ به بالا)*.
 
 > **نکتهٔ مهم در اندروید:** پس از نصب، هما را به‌عنوان **برنامهٔ پیش‌فرض پیامک (Default SMS App)** انتخاب کنید تا امکان دریافت و فیلتر خودکار پیام‌ها فعال شود.
@@ -136,7 +136,7 @@ cd homa_core && cargo test
 
 فایل `HomaCore.xcframework` در مخزن کد نگهداری نمی‌شود؛ می‌توانید آن را با اجرای اسکریپت بالا بسازید یا نسخهٔ آماده را از بخش Releases یا خروجی گردش‌کار **iOS core** دریافت کنید. 
 
-گردش‌کارهای خودکار (CI) تنها هنگام ایجاد یک تگ جدید (Tag) اجرا می‌شوند: گردش‌کار **iOS core** فایل `xcframework` و گردش‌کار **Android release** فایل نصب `APK` (به همراه `jniLibs`) را تولید کرده و هر دو را به صفحهٔ انتشار همان تگ ضمیمه می‌کنند. در صورت تنظیم بودن کلیدهای امنیتی (`ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD`)، خروجی به‌صورت APK امضاشده (Release) و در غیر این صورت به‌صورت نسخهٔ آزمایشی (Debug) ساخته خواهد شد.
+گردش‌کارهای خودکار (CI) تنها هنگام ایجاد یک تگ جدید (Tag) اجرا می‌شوند: گردش‌کار **iOS core** فایل `xcframework` و گردش‌کار **Android release** فایل نصب `APK` (به همراه `jniLibs`) را تولید کرده و هر دو را به صفحهٔ انتشار همان تگ ضمیمه می‌کنند. APK منتشرشده با نام ثابت `homa.apk` به انتشار همان تگ ضمیمه می‌شود تا لینک دانلود بالا همیشه معتبر بماند. امضای نسخهٔ انتشار با کلیدهای امنیتی (`ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD`) انجام می‌شود؛ اگر این کلیدها تنظیم نشده باشند APK منتشر نمی‌شود و فقط یک نسخهٔ آزمایشی (Debug-signed) به‌عنوان خروجی گردش‌کار باقی می‌ماند.
 
 **مراحل اجرا:**
 

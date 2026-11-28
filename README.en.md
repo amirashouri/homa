@@ -21,7 +21,7 @@
 
 <br>
 
-<a href="https://github.com/amirashouri/homa/releases/latest">
+<a href="https://github.com/amirashouri/homa/releases/latest/download/homa.apk">
   <img src="https://img.shields.io/badge/Download-Android%20APK-0a7980?style=for-the-badge&logo=android&logoColor=white" alt="Download the Android APK">
 </a>
 
@@ -33,7 +33,7 @@ Homa is a free, open-source app that separates unwanted advertising and spam SMS
 
 ## Download
 
-- **Android:** grab the latest APK from the [Releases page](https://github.com/amirashouri/homa/releases/latest). If no release is published yet, you can download the APK artifact from the [Android release workflow](https://github.com/amirashouri/homa/actions/workflows/android-release.yml). Android 8.0+ is required.
+- **Android:** [download the APK](https://github.com/amirashouri/homa/releases/latest/download/homa.apk) — that link always serves the newest release. Release notes and the other assets are on the [Releases page](https://github.com/amirashouri/homa/releases); raw build artifacts live in the [Android release workflow](https://github.com/amirashouri/homa/actions/workflows/android-release.yml). Android 8.0+ is required.
 - **iOS:** build from source (see below). iOS 16+ is required.
 
 After installing on Android, set Homa as your **default SMS app** so it can receive and filter messages.
@@ -108,7 +108,7 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds an APK (with `jniLibs`), and both are attached to that tag's GitHub Release. If the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets are set, the workflow produces a signed release APK; otherwise it falls back to the debug-signed APK.
+`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds an APK (with `jniLibs`), and both are attached to that tag's GitHub Release. The published APK is attached under the stable name `homa.apk`, so the download link above always resolves. Signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets; without them no APK is published — only a debug-signed APK remains as a workflow artifact.
 
 Then:
 

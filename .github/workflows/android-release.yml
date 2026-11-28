@@ -77,8 +77,11 @@ jobs:
             export HOMA_KEY_ALIAS="$ANDROID_KEY_ALIAS"
             export HOMA_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
             ./gradlew assembleRelease --no-daemon --console=plain
+            # Versioned copy for the workflow artifact, plus a stable name so
+            # releases/latest/download/homa.apk always points at the newest APK.
             cp app/build/outputs/apk/release/app-release.apk \
               "../homa-${GITHUB_REF_NAME}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "../homa.apk"
             echo "releasable=true" >> "$GITHUB_OUTPUT"
           else
             # A debug-signed APK can be upgraded by anyone holding the public
@@ -116,7 +119,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK="homa-${GITHUB_REF_NAME}.apk"
+          APK="homa.apk"
           if [ ! -f "$APK" ]; then
             echo "No signed APK found to publish" >&2
             exit 1
