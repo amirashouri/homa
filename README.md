@@ -1,24 +1,58 @@
-<div dir="rtl">
+<div dir="rtl" align="right" lang="fa">
 
-# هما (Homa)
+<p align="center">
+  <img src="assets/readme/logo.png" width="112" alt="لوگوی هما">
+</p>
 
-**فیلتر پیامک‌های تبلیغاتی و اسپم، کاملاً روی گوشی خودتان.**
+<h1 align="center">هما</h1>
 
-هما یک اپلیکیشن متن‌باز و رایگان برای کاربران ایرانی است که پیامک‌های تبلیغاتی، مزاحم و اسپم را از پیام‌های واقعی جدا می‌کند. همهٔ پردازش‌ها روی دستگاه شما انجام می‌شود؛ هیچ پیامکی به هیچ سروری فرستاده نمی‌شود.
+<p align="center"><b>فیلتر پیامک‌های تبلیغاتی و اسپم، کاملاً روی گوشی خودتان.</b></p>
 
-> اپراتورهای موبایل و کسب‌وکارها در ایران هر روز حجم زیادی پیامک تبلیغاتی ناخواسته ارسال می‌کنند — حتی بعد از لغو اشتراک. هما برای همین ساخته شده است: یک فیلتر ساده، قابل تنظیم و کاملاً خصوصی.
+<p align="center">فارسی · <a href="README.en.md">English</a></p>
+
+</div>
+
+<div dir="ltr" align="center">
+
+![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-0a7980?style=flat-square)
+![Core](https://img.shields.io/badge/Core-Rust-dea584?style=flat-square&logo=rust&logoColor=white)
+![Privacy](https://img.shields.io/badge/Privacy-100%25%20offline-2ea44f?style=flat-square)
+![Telemetry](https://img.shields.io/badge/Telemetry-none-2ea44f?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-3da639?style=flat-square)
+![Stars](https://img.shields.io/github/stars/amirashouri/homa?style=flat-square&color=0a7980&label=stars)
+
+<br>
+
+<a href="https://github.com/amirashouri/homa/releases/latest">
+  <img src="https://img.shields.io/badge/Download-Android%20APK-0a7980?style=for-the-badge&logo=android&logoColor=white" alt="دریافت APK اندروید">
+</a>
+
+</div>
+
+<div dir="rtl" align="right" lang="fa">
+
+هما یک اپلیکیشن متن‌باز و رایگان برای کاربران ایرانی است که پیامک‌های تبلیغاتی، مزاحم و اسپم را از پیام‌های واقعی جدا می‌کند. همهٔ پردازش‌ها روی گوشی شما انجام می‌شود و هیچ پیامکی به هیچ سروری فرستاده نمی‌شود.
+
+> اپراتورهای موبایل و کسب‌وکارها در ایران هر روز حجم زیادی پیامک تبلیغاتی ناخواسته می‌فرستند؛ حتی بعد از لغو اشتراک. هما برای همین ساخته شده است: یک فیلتر ساده، قابل تنظیم و کاملاً خصوصی.
+
+## دانلود و نصب
+
+- **اندروید:** آخرین نسخهٔ APK را از [صفحهٔ انتشارها](https://github.com/amirashouri/homa/releases/latest) دریافت کنید. اگر هنوز نسخه‌ای منتشر نشده، می‌توانید خروجی ساخت (artifact) را از [گردش‌کار Android release](https://github.com/amirashouri/homa/actions/workflows/android-release.yml) دانلود کنید. اندروید ۸.۰ به بالا لازم است.
+- **iOS:** از سورس بسازید (پایین‌تر توضیح داده شده). iOS ۱۶ به بالا لازم است.
+
+بعد از نصب در اندروید، هما را به‌عنوان **اپ پیام پیش‌فرض** انتخاب کنید تا بتواند پیامک‌ها را دریافت و فیلتر کند.
 
 ## چرا هما؟
 
 - **هیچ داده‌ای از گوشی خارج نمی‌شود.** نه سرور، نه حساب کاربری، نه آنالیتیکس.
 - **بدون اینترنت کار می‌کند.** اپلیکیشن اندروید حتی مجوز دسترسی به اینترنت ندارد.
-- **هوشمند در برابر ترفندهای فارسی.** کاراکترهای عربی/فارسی شبیه (`ي`/`ی`، `ك`/`ک`)، اعداد فارسی و عربی (`۲۰`/`20`)، کشیده (`تـخـفـیـف`) و نیم‌فاصله قبل از مقایسه یکسان‌سازی می‌شوند.
-- **پیام‌های مهم هرگز مسدود نمی‌شوند.** کد تأیید، رمز یک‌بارمصرف، تراکنش بانکی و پیام‌های مخاطبین شما همیشه مجاز هستند.
+- **هوشمند در برابر ترفندهای فارسی.** کاراکترهای عربی و فارسی شبیه (`ي`/`ی`، `ك`/`ک`)، اعداد فارسی و عربی (`۲۰`/`20`)، کشیده (`تـخـفـیـف`) و نیم‌فاصله پیش از مقایسه یکسان‌سازی می‌شوند.
+- **پیام‌های مهم هرگز مسدود نمی‌شوند.** کد تأیید، رمز یک‌بارمصرف، تراکنش بانکی و پیام مخاطبین شما همیشه مجاز هستند.
 - **قوانین دلخواه.** فرستنده یا کلمهٔ کلیدی را با الگوی ساده (`*`) اضافه کنید.
 
 ## حریم خصوصی
 
-هما **هیچ** داده‌ای جمع‌آوری، ذخیره یا ارسال نمی‌کند. متن پیام‌ها فقط در حافظهٔ خود گوشی و در یک فایل تنظیمات محلی (`homa_rules.json`) نگه‌داری می‌شود.
+هما **هیچ** داده‌ای جمع‌آوری، ذخیره یا ارسال نمی‌کند. متن پیام‌ها فقط در حافظهٔ گوشی و در یک فایل تنظیمات محلی (`homa_rules.json`) نگه‌داری می‌شود.
 
 | مورد | وضعیت |
 | --- | --- |
@@ -29,125 +63,24 @@
 | مجوز اینترنت در اندروید | ❌ درخواست نمی‌شود |
 | پردازش پیامک | ✅ فقط روی دستگاه |
 
-تنها مجوزهای درخواستی، همان چیزهایی هستند که یک اپ پیامک برای کارکردن لازم دارد: خواندن/دریافت/ارسال پیامک، خواندن مخاطبین (برای اینکه پیام افراد آشنا هرگز فیلتر نشود) و نمایش اعلان.
+تنها مجوزهای درخواستی همان چیزهایی هستند که یک اپ پیامک برای کارکردن لازم دارد: خواندن، دریافت و ارسال پیامک، خواندن مخاطبین (تا پیام افراد آشنا هرگز فیلتر نشود) و نمایش اعلان.
 
 ## ویژگی‌ها
 
 - **اندروید:** جایگزین کامل اپ پیام پیش‌فرض می‌شود؛ دریافت، فیلتر، ذخیره و نمایش پیام‌ها در دو تب «صندوق ورودی» و «اسپم».
-- **iOS:** یک افزونهٔ فیلتر پیامک (`Message Filter Extension`) که پیام‌های فرستنده‌های ناشناس را به پوشهٔ Junk منتقل می‌کند. iOS اجازهٔ جایگزینی اپ پیام را نمی‌دهد، بنابراین پیام‌ها حذف نمی‌شوند؛ فقط دسته‌بندی می‌شوند.
+- **iOS:** یک افزونهٔ فیلتر پیامک (`Message Filter Extension`) که پیام فرستنده‌های ناشناس را به پوشهٔ Junk منتقل می‌کند. iOS اجازهٔ جایگزینی اپ پیام را نمی‌دهد؛ بنابراین پیام‌ها حذف نمی‌شوند و فقط دسته‌بندی می‌شوند.
 - **قوانین فرستنده:** تطابق دقیق، شامل یا شروع با.
-- **قوانین محتوا:** کلمهٔ کلیدی یا الگو با `*` — مثلاً `تخفیف * درصد`.
+- **قوانین محتوا:** کلمهٔ کلیدی یا الگو با `*`؛ مثلاً `تخفیف * درصد`.
 - **مسدود کردن فرستنده‌های نام‌دار:** شناسه‌هایی مثل `Snapp` یا `دیجی‌کالا`.
 - **لیست سفید:** فرستنده یا کلمه‌ای که هرگز نباید مسدود شود.
 - **رابط فارسی و راست‌به‌چپ** با پشتیبانی از انگلیسی.
-- **تست فیلتر:** در iOS می‌توانید یک پیامک نمونه را قبل از فعال‌سازی آزمایش کنید.
+- **تست فیلتر:** در iOS می‌توانید یک پیامک نمونه را پیش از فعال‌سازی آزمایش کنید.
 
 ## نحوهٔ کار
-
-```
-پیامک ورودی
-   │
-   ├─ اندروید: SmsReceiver ──► مخاطب ذخیره‌شده؟ ── بله ──► مجاز
-   │                              │ خیر
-   │                              ▼
-   └─ iOS: Message Filter ──► هستهٔ Rust (هما)
-                                  │
-                    ۱. لیست سفید فرستنده   ──► مجاز
-                    ۲. لیست سفید محتوا     ──► مجاز
-                    ۳. فرستندهٔ نام‌دار     ──► اسپم
-                    ۴. لیست سیاه فرستنده   ──► اسپم
-                    ۵. لیست سیاه محتوا     ──► اسپم
-                    ۶. در غیر این صورت     ──► مجاز
-```
-
-منطق فیلتر یک بار در **Rust** نوشته شده و با [UniFFI](https://mozilla.github.io/uniffi-rs/) به کاتلین و سوئیفت متصل می‌شود. یعنی هر دو پلتفرم دقیقاً یک رفتار دارند.
-
-## ساخت و اجرا
-
-پیش‌نیازها: Rust، اندروید استودیو (JDK 25) و/یا Xcode روی مک.
-
-```bash
-# ۱. تست هستهٔ فیلتر
-cd homa_core && cargo test
-
-# ۲. ساخت کتابخانهٔ بومی و اتصال‌های کاتلین (اندروید)
-./scripts/build_android.sh
-# فایل‌های jniLibs در مخزن ذخیره نمی‌شوند و با این اسکریپت ساخته می‌شوند.
-
-# ۳. ساخت کتابخانهٔ بومی و اتصال‌های سوئیفت (iOS)
-./scripts/build_ios.sh
-```
-
-`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. گردش‌کارهای CI فقط هنگام ساخت یک تگ جدید اجرا می‌شوند: **iOS core** فایل xcframework و **Android release** یک APK (همراه با `jniLibs`) می‌سازد و هر دو را به Release همان تگ پیوست می‌کند. اگر Secretهای `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD` تنظیم شده باشند، APK امضاشدهٔ release ساخته می‌شود؛ در غیر این صورت APK دیباگ.
-
-سپس:
-
-- اندروید: پوشهٔ `android/` را در Android Studio باز کنید و اجرا کنید. برای فعال شدن فیلتر، هما را به‌عنوان **اپ پیام پیش‌فرض** انتخاب کنید.
-- iOS: `ios/Homa.xcodeproj` را در Xcode باز کنید. بعد از نصب، از مسیر **Settings → Messages → Unknown & Spam** افزونهٔ هما را فعال کنید.
-
-جزئیات بیشتر برای مشارکت‌کنندگان و عامل‌های هوش مصنوعی در [`AGENTS.md`](AGENTS.md) آمده است.
-
-## مشارکت
-
-از مشارکت شما استقبال می‌کنیم! اگر باگ پیدا کردید یا قانون پیش‌فرض خوبی برای اسپم‌های فارسی می‌شناسید، یک Issue یا Pull Request باز کنید.
-
-- لطفاً هیچ کد شبکه‌ای، ردیاب یا SDK آنالیتیکس اضافه نکنید.
-- برای تغییر منطق فیلتر، ابتدا تست در `homa_core/src/lib.rs` یا `normalizer.rs` بنویسید.
-- قوانین پیش‌فرض را در هر سه محل (Rust، iOS و اندروید) هماهنگ نگه دارید.
-
-## مجوز
-
-این پروژه تحت مجوز **MIT** منتشر می‌شود. استفاده، تغییر و توزیع آن آزاد است.
-
----
 
 </div>
 
 <div dir="ltr">
-
-# Homa (هما)
-
-**A fully local SMS spam & ad blocker for Persian users.**
-
-Homa is a free, open-source app that separates unwanted advertising and spam SMS from real messages. All processing happens on your device — no message ever leaves your phone.
-
-> Mobile carriers and businesses in Iran send huge volumes of unsolicited advertising SMS, often even after users opt out. Homa exists to fix that: a simple, configurable, completely private filter.
-
-## Why Homa?
-
-- **Nothing leaves your device.** No servers, no accounts, no analytics.
-- **Works without internet.** The Android app does not even request the `INTERNET` permission.
-- **Built for Persian text tricks.** Arabic/Persian lookalike characters (`ي`/`ی`, `ك`/`ک`), Persian and Arabic-Indic digits (`۲۰`/`20`), Tatweel (`تـخـفـیـف`), and ZWNJ are normalized before matching.
-- **Important messages are never blocked.** OTPs, verification codes, bank transactions, and messages from your contacts always pass.
-- **Your own rules.** Add sender rules or keyword/wildcard patterns (`*`).
-
-## Privacy
-
-Homa collects, stores, and transmits **no** data. Message content stays on the phone, and rules live in a single local file (`homa_rules.json`).
-
-| Item | Status |
-| --- | --- |
-| Server or API | ❌ None |
-| User account | ❌ None |
-| Analytics / crash reporting | ❌ None |
-| Ads | ❌ None |
-| Android `INTERNET` permission | ❌ Not requested |
-| SMS processing | ✅ On-device only |
-
-The only permissions requested are what an SMS app needs to function: read/receive/send SMS, read contacts (so messages from people you know are never filtered), and show notifications.
-
-## Features
-
-- **Android:** a full replacement default SMS app — receives, filters, stores, and shows messages in **Inbox** and **Spam** tabs.
-- **iOS:** an SMS `Message Filter Extension` that moves messages from unknown senders to Junk. iOS does not allow replacing Messages, so messages are classified rather than deleted.
-- **Sender rules:** exact, contains, or starts-with.
-- **Content rules:** keyword or wildcard template, e.g. `تخفیف * درصد`.
-- **Block all named senders:** e.g. `Snapp`, `Digikala`.
-- **Whitelists** for senders and content that must never be blocked.
-- **Persian-first, RTL-aware UI** with English support.
-- **Filter sandbox** on iOS to test a sample message before enabling the extension.
-
-## How it works
 
 ```
 Incoming SMS
@@ -165,11 +98,19 @@ Incoming SMS
                     6. Fallback            ──► Allow
 ```
 
-The filtering logic is written once in **Rust** and exposed to Kotlin and Swift through [UniFFI](https://mozilla.github.io/uniffi-rs/), so both platforms behave identically.
+</div>
 
-## Build from source
+<div dir="rtl" align="right" lang="fa">
 
-Requirements: Rust, Android Studio (JDK 25), and/or Xcode on macOS.
+منطق فیلتر یک بار در **Rust** نوشته شده و با [UniFFI](https://mozilla.github.io/uniffi-rs/) به کاتلین و سوئیفت متصل می‌شود؛ یعنی هر دو پلتفرم دقیقاً یک رفتار دارند.
+
+## ساخت و اجرا
+
+پیش‌نیازها: Rust، اندروید استودیو (JDK 25) و/یا Xcode روی مک.
+
+</div>
+
+<div dir="ltr">
 
 ```bash
 # 1. Test the filtering core
@@ -183,31 +124,36 @@ cd homa_core && cargo test
 ./scripts/build_ios.sh
 ```
 
-`HomaCore.xcframework` is not committed. Generate it with the script above, or download it from the **iOS core** release/workflow artifact. CI runs only when a new tag is created: **iOS core** builds the xcframework and **Android release** builds an APK (with `jniLibs`), and both are attached to that tag's GitHub Release. If the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets are set, the workflow produces a signed release APK; otherwise it falls back to the debug-signed APK.
+</div>
 
-Then:
+<div dir="rtl" align="right" lang="fa">
 
-- **Android:** open `android/` in Android Studio and run. Set Homa as the **default SMS app** so it can receive and filter messages.
-- **iOS:** open `ios/Homa.xcodeproj` in Xcode. After installing, enable the Homa extension under **Settings → Messages → Unknown & Spam**.
+`HomaCore.xcframework` در مخزن ذخیره نمی‌شود. آن را با اسکریپت بالا بسازید یا از Release یا خروجی (Artifact) گردش‌کار **iOS core** دانلود کنید. گردش‌کارهای CI فقط هنگام ساخت یک تگ جدید اجرا می‌شوند: **iOS core** فایل xcframework و **Android release** یک APK (همراه با `jniLibs`) می‌سازد و هر دو را به Release همان تگ پیوست می‌کند. اگر Secretهای `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD` تنظیم شده باشند، APK امضاشدهٔ release ساخته می‌شود؛ در غیر این صورت APK دیباگ.
 
-See [`AGENTS.md`](AGENTS.md) for a deeper architecture overview and contributor notes.
+سپس:
 
-## Known limitations
+- **اندروید:** پوشهٔ `android/` را در Android Studio باز کنید و اجرا کنید. برای فعال شدن فیلتر، هما را به‌عنوان **اپ پیام پیش‌فرض** انتخاب کنید.
+- **iOS:** فایل `ios/Homa.xcodeproj` را در Xcode باز کنید. بعد از نصب، از مسیر **Settings → Messages → Unknown & Spam** افزونهٔ هما را فعال کنید.
 
-- iOS only lets a filter extension inspect messages from senders **not saved in Contacts**, and it can only classify them as Junk/Allow — it cannot delete them.
-- Android filtering requires Homa to hold the default SMS role; the system Messages app will not receive SMS while Homa is default.
-- The default rules are Persian-oriented and intentionally conservative. Tune them for your own spam.
+جزئیات بیشتر برای مشارکت‌کنندگان و عامل‌های هوش مصنوعی در [`AGENTS.md`](AGENTS.md) آمده است.
 
-## Contributing
+## محدودیت‌های شناخته‌شده
 
-Contributions are welcome! Open an issue or pull request if you find a bug or know a good default rule for Persian spam.
+- iOS فقط اجازه می‌دهد افزونهٔ فیلتر پیام فرستنده‌های **ذخیره‌نشده در مخاطبین** را بررسی کند و تنها می‌تواند آن‌ها را Junk یا Allow دسته‌بندی کند؛ امکان حذف پیام وجود ندارد.
+- فیلتر اندروید به نقش «اپ پیام پیش‌فرض» نیاز دارد؛ تا وقتی هما پیش‌فرض است، اپ پیام سیستم پیامکی دریافت نمی‌کند.
+- قوانین پیش‌فرض فارسی‌محور و محافظه‌کارانه‌اند. آن‌ها را برای اسپم‌های خودتان تنظیم کنید.
+- MMS به‌صورت عمدی پشتیبانی نمی‌شود؛ دریافت آن به MMSC اپراتور نیاز دارد که با وعدهٔ «بدون شبکه» سازگار نیست.
 
-- Please do **not** add networking code, trackers, or analytics SDKs.
-- Add a test in `homa_core/src/lib.rs` or `normalizer.rs` when changing filter logic.
-- Keep the default rules in sync across Rust, iOS, and Android.
+## مشارکت
 
-## License
+از مشارکت شما استقبال می‌کنیم! اگر باگ پیدا کردید یا قانون پیش‌فرض خوبی برای اسپم‌های فارسی می‌شناسید، یک Issue یا Pull Request باز کنید.
 
-Released under the **MIT License**. Free to use, modify, and distribute.
+- لطفاً هیچ کد شبکه‌ای، ردیاب یا SDK آنالیتیکس اضافه نکنید.
+- برای تغییر منطق فیلتر، ابتدا تست در `homa_core/src/lib.rs` یا `normalizer.rs` بنویسید.
+- قوانین پیش‌فرض را در هر سه محل (Rust، iOS و اندروید) هماهنگ نگه دارید.
+
+## مجوز
+
+این پروژه تحت مجوز **MIT** منتشر می‌شود. استفاده، تغییر و توزیع آن آزاد است.
 
 </div>
