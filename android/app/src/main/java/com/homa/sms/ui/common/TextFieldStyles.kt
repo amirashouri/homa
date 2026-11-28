@@ -15,8 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.FilledIconButton
@@ -27,8 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,14 +64,14 @@ fun MessageComposerField(
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onImeAction: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
+    val state = rememberControlledTextState(value, onValueChange)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = if (focusRequester != null) {
             modifier.focusRequester(focusRequester)
         } else {
@@ -72,10 +80,10 @@ fun MessageComposerField(
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
             .copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
-        maxLines = maxLines,
+        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        decorationBox = { innerTextField ->
+        onKeyboardAction = keyboardActionHandler(keyboardOptions, onImeAction),
+        decorator = TextFieldDecorator { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -89,7 +97,7 @@ fun MessageComposerField(
                         .weight(1f)
                         .padding(vertical = 10.dp),
                 ) {
-                    if (value.isEmpty() && placeholder != null) {
+                    if (state.text.isEmpty() && placeholder != null) {
                         Text(
                             text = placeholder,
                             style = MaterialTheme.typography.bodyLarge,
@@ -135,14 +143,14 @@ fun UnderlinedTextField(
     maxLines: Int = 1,
     focusRequester: FocusRequester? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onImeAction: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val state = rememberControlledTextState(value, onValueChange)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = if (focusRequester != null) {
             modifier.focusRequester(focusRequester)
         } else {
@@ -151,12 +159,15 @@ fun UnderlinedTextField(
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
             .copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
-        singleLine = singleLine,
-        maxLines = if (singleLine) 1 else maxLines,
+        lineLimits = if (singleLine) {
+            TextFieldLineLimits.SingleLine
+        } else {
+            TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
+        },
         interactionSource = interactionSource,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        decorationBox = { innerTextField ->
+        onKeyboardAction = keyboardActionHandler(keyboardOptions, onImeAction),
+        decorator = TextFieldDecorator { innerTextField ->
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (leadingIcon != null) {
@@ -171,7 +182,7 @@ fun UnderlinedTextField(
                             .weight(1f)
                             .padding(vertical = 12.dp),
                     ) {
-                        if (value.isEmpty() && placeholder != null) {
+                        if (state.text.isEmpty() && placeholder != null) {
                             Text(
                                 text = placeholder,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -192,4 +203,51 @@ fun UnderlinedTextField(
             }
         },
     )
+}
+
+/**
+ * Runs [onImeAction] for the IME action the field is configured for, and keeps
+ * the platform default (hide the keyboard, move focus) for everything else.
+ */
+private fun keyboardActionHandler(
+    keyboardOptions: KeyboardOptions,
+    onImeAction: (() -> Unit)?,
+): KeyboardActionHandler? = onImeAction?.let { action ->
+    KeyboardActionHandler { performDefaultAction ->
+        if (keyboardOptions.imeAction == ImeAction.Default) {
+            performDefaultAction()
+        } else {
+            action()
+        }
+    }
+}
+
+/**
+ * Bridges the state-based [BasicTextField] to a plain `value`/`onValueChange`
+ * pair so callers keep owning their text in a ViewModel or a `mutableStateOf`.
+ *
+ * The field state is the single source of truth while typing; the external
+ * value only writes back when it differs (a restored draft, an appended emoji,
+ * or a cleared composer), so ordinary typing never moves the cursor.
+ */
+@Composable
+private fun rememberControlledTextState(
+    value: String,
+    onValueChange: (String) -> Unit,
+): TextFieldState {
+    val state = rememberTextFieldState(value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != currentValue) currentOnValueChange(text)
+        }
+    }
+    return state
 }

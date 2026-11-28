@@ -16,6 +16,7 @@ import com.homa.sms.data.SettingsStore
 import com.homa.sms.data.ThemeMode
 import com.homa.sms.ui.HomaApp
 import com.homa.sms.ui.theme.HomaTheme
+import com.homa.sms.util.AppPermissions
 
 class MainActivity : ComponentActivity() {
 
@@ -46,16 +47,14 @@ class MainActivity : ComponentActivity() {
             }
             HomaTheme(darkTheme = darkTheme) {
                 LaunchedEffect(Unit) {
-                    requestPermissions.launch(
-                        arrayOf(
-                            Manifest.permission.READ_SMS,
-                            Manifest.permission.RECEIVE_SMS,
-                            Manifest.permission.SEND_SMS,
-                            Manifest.permission.READ_CONTACTS,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                            Manifest.permission.READ_PHONE_STATE,
+                    val missing = AppPermissions.startupGroups(applicationContext)
+                    if (missing.isNotEmpty()) {
+                        requestPermissions.launch(
+                            missing
+                                .flatMap(AppPermissions::groupPermissions)
+                                .toTypedArray()
                         )
-                    )
+                    }
                 }
                 HomaApp(
                     initialAddress = initialAddress,

@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Science
@@ -151,7 +151,7 @@ fun SettingsScreen(
             SettingsRow(
                 title = stringResource(R.string.list_density),
                 summary = densityLabel(settings.listDensity),
-                icon = Icons.Default.FormatListBulleted,
+                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                 onClick = { dialog = SettingsDialog.DENSITY },
             )
             SettingsRow(

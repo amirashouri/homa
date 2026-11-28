@@ -50,7 +50,7 @@ fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
-        headlineContent = { Text(title) },
+        content = { Text(title) },
         supportingContent = if (summary != null) {
             { Text(summary) }
         } else {

@@ -88,8 +88,8 @@ fun ConversationRowItem(
     val context = LocalContext.current
     val openLabel = stringResource(R.string.open_conversation)
     val selectLabel = stringResource(R.string.select_conversation)
-    val selectedLabel = stringResource(R.string.selected)
-    val notSelectedLabel = stringResource(R.string.not_selected)
+    val selectedLabel = stringResource(R.string.conversation_selected)
+    val notSelectedLabel = stringResource(R.string.conversation_not_selected)
     val pinnedLabel = stringResource(R.string.pinned)
     var label by remember(conversation.address) {
         mutableStateOf(

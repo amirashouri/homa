@@ -1,5 +1,6 @@
 package com.homa.sms
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,14 +14,20 @@ object SmsScheduler {
 
     const val EXTRA_SCHEDULED_ID = "scheduledId"
 
+    // Lint cannot see the canScheduleExactAlarms() guard through the branch
+    // below; the call is permission-safe either way because the guard falls
+    // back to an inexact alarm and the catch handles a late revocation.
+    @SuppressLint("MissingPermission")
     fun schedule(context: Context, id: Long, atMillis: Long) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val pendingIntent = alarmIntent(context, id)
         val triggerAt = atMillis.coerceAtLeast(System.currentTimeMillis() + 1_000L)
         try {
-            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            // Exact alarms need SCHEDULE_EXACT_ALARM from Android 12; without
+            // the grant we fall back to an inexact alarm instead of failing.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 manager.canScheduleExactAlarms()
-            if (exact) {
+            ) {
                 manager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAt,

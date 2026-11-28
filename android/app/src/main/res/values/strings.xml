@@ -125,7 +125,6 @@
     <string name="send_to_number">Send to %1$s</string>
     <string name="emoji_picker">Emoji</string>
     <string name="message_info">Message info</string>
-    <string name="sms_counter">%1$d SMS · %2$d left</string>
     <string name="encoding">Encoding</string>
     <string name="encoding_gsm7">GSM-7</string>
     <string name="encoding_ucs2">Unicode (UCS-2)</string>
@@ -321,6 +320,7 @@
     <string name="widget_description">Inbox unread count</string>
     <string name="widget_label">unread</string>
     <string name="widget_all_read">All caught up</string>
+    <string name="widget_unread_zero" translatable="false">0</string>
 
     <string name="load_error_title">Could not load messages</string>
     <string name="load_error_body">Your messages stay on this device. Try loading them again.</string>
@@ -334,7 +334,7 @@
     <string name="open_conversation">Open conversation</string>
     <string name="select_conversation">Select conversation</string>
     <string name="pinned">Pinned</string>
-    <string name="selected">Selected</string>
-    <string name="not_selected">Not selected</string>
+    <string name="conversation_selected">Selected</string>
+    <string name="conversation_not_selected">Not selected</string>
     <string name="message_status">Message status</string>
 </resources>

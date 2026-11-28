@@ -132,7 +132,7 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
 @Composable
 private fun BlockedRow(rule: SenderRule, onUnblock: () -> Unit) {
     ListItem(
-        headlineContent = { Text(rule.pattern) },
+        content = { Text(rule.pattern) },
         supportingContent = { Text(senderMatchTypeLabel(rule.matchType)) },
         trailingContent = {
             TextButton(onClick = onUnblock) {

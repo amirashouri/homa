@@ -417,7 +417,7 @@ private fun RuleRow(
     var menuExpanded by remember { mutableStateOf(false) }
     val matchType = item.matchType
     ListItem(
-        headlineContent = { Text(item.text) },
+        content = { Text(item.text) },
         supportingContent = if (matchType != null) {
             { Text(matchTypeLabel(matchType)) }
         } else {

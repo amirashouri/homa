@@ -6,10 +6,13 @@ import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.widget.Toast
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,6 +69,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,11 +153,11 @@ fun ThreadScreen(
     var draft by remember { mutableStateOf("") }
     var draftInitialized by remember { mutableStateOf(false) }
     var searchActive by remember { mutableStateOf(false) }
-    var matchIndex by remember { mutableStateOf(0) }
+    var matchIndex by remember { mutableIntStateOf(0) }
     val selection = remember { mutableStateMapOf<Long, MessageEntity>() }
     var actionMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var detailsMessage by remember { mutableStateOf<MessageEntity?>(null) }
-    var dismissedFailureId by remember { mutableStateOf(-1L) }
+    var dismissedFailureId by remember { mutableLongStateOf(-1L) }
     var menuOpen by remember { mutableStateOf(false) }
     var peopleOpen by remember { mutableStateOf(false) }
     var confirmDeleteThread by remember { mutableStateOf(false) }
@@ -602,7 +605,7 @@ fun ThreadScreen(
                         maxLines = 4,
                         focusRequester = composerFocus,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { sendDraft() }),
+                        onImeAction = { sendDraft() },
                         trailingContent = {
                             if (draft.isNotBlank()) {
                                 if (analysis.segments > 0) {
@@ -916,7 +919,16 @@ private fun UnreadDivider() {
 
 private fun copyToClipboard(context: Context, text: String) {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    manager.setPrimaryClip(ClipData.newPlainText("message", text))
+    val clip = ClipData.newPlainText("message", text)
+    // Message bodies routinely carry OTPs and bank balances. Mark the clip
+    // sensitive so Android 13+ hides its preview and the system does not index
+    // it into the clipboard history that other apps can read.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    manager.setPrimaryClip(clip)
 }
 
 private fun shareText(context: Context, text: String) {

@@ -22,6 +22,8 @@
 		CC000000000000000000000D /* ConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000E /* ConfigStore.swift */; };
 		CC000000000000000000000E /* HomaCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB000000000000000000000F /* HomaCore.xcframework */; };
 		CC000000000000000000000F /* HomaFilterExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000011 /* HomaFilterExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CC0000000000000000000010 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000012 /* PrivacyInfo.xcprivacy */; };
+		CC0000000000000000000011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000013 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,6 +68,8 @@
 		BB000000000000000000000F /* HomaCore.xcframework */ = {isa = PBXFileReference; explicitFileType = wrapper.xcframework; includeInIndex = 0; path = HomaCore.xcframework; sourceTree = "<group>"; };
 		BB0000000000000000000010 /* Homa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Homa.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000011 /* HomaFilterExtension.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = HomaFilterExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000000000000000000012 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		BB0000000000000000000013 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -121,6 +125,7 @@
 				BB0000000000000000000008 /* Homa.entitlements */,
 				BB0000000000000000000009 /* Info.plist */,
 				BB000000000000000000000A /* Assets.xcassets */,
+				BB0000000000000000000012 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Homa;
 			sourceTree = "<group>";
@@ -131,6 +136,7 @@
 				BB000000000000000000000B /* MessageFilterExtension.swift */,
 				BB000000000000000000000C /* HomaFilterExtension.entitlements */,
 				BB000000000000000000000D /* Info.plist */,
+				BB0000000000000000000013 /* PrivacyInfo.xcprivacy */,
 			);
 			path = HomaFilterExtension;
 			sourceTree = "<group>";
@@ -224,6 +230,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CC0000000000000000000009 /* Assets.xcassets in Resources */,
+				CC0000000000000000000010 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -231,6 +238,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CC0000000000000000000011 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

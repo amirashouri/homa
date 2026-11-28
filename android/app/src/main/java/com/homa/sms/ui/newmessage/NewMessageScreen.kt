@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -145,11 +144,9 @@ fun NewMessageScreen(
                 placeholder = stringResource(R.string.search_contacts),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        if (typedNumber != null) viewModel.addTypedNumber()
-                    }
-                ),
+                onImeAction = {
+                    if (typedNumber != null) viewModel.addTypedNumber()
+                },
             )
 
             val listState = rememberLazyListState()

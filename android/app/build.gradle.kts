@@ -69,14 +69,19 @@ android {
 
     buildTypes {
         release {
-            // Signed with release keystore if available, otherwise fallback to
-            // debug key so release builds can easily be tested on devices.
+            // Never fall back to the debug key: a debug-signed APK can be
+            // upgraded by anyone holding the public debug key. Without signing
+            // material this stays unsigned and the release assembly below fails
+            // with an explanation. CI builds the debug APK explicitly instead.
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
-                signingConfig = signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
@@ -95,6 +100,20 @@ android {
             // Robolectric-backed DAO and Compose tests need the merged
             // resources and manifest.
             isIncludeAndroidResources = true
+        }
+    }
+}
+
+// Guard rail for the release path only; debug and test tasks are unaffected.
+tasks.configureEach {
+    if (name.startsWith("assembleRelease") || name.startsWith("bundleRelease")) {
+        doFirst {
+            check(hasReleaseSigning) {
+                "Release builds require HOMA_KEYSTORE_FILE, HOMA_KEYSTORE_PASSWORD, " +
+                    "HOMA_KEY_ALIAS and HOMA_KEY_PASSWORD. Refusing to produce an " +
+                    "unsigned or debug-signed release artifact; use assembleDebug for " +
+                    "an installable test build."
+            }
         }
     }
 }

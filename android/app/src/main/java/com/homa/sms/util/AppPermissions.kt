@@ -44,6 +44,16 @@ object AppPermissions {
     fun missingRequired(context: Context): List<PermissionGroup> =
         PermissionGroup.entries.filter { it.required && !isGranted(context, it) }
 
+    /**
+     * Groups requested on launch: only the ones the app cannot work without.
+     * Message delivery and the notification for a new message are core; the
+     * contacts and phone-state groups stay optional and are requested from the
+     * permission screen, where each one shows its rationale.
+     */
+    fun startupGroups(context: Context): List<PermissionGroup> =
+        listOf(PermissionGroup.SMS, PermissionGroup.NOTIFICATIONS)
+            .filter { !isGranted(context, it) }
+
     /** POST_NOTIFICATIONS only exists from API 33; older devices use app-wide settings. */
     fun notificationsPermissionRequestable(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
