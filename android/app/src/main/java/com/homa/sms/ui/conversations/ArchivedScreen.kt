@@ -20,16 +20,20 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
+import com.homa.sms.data.ListDensity
+import com.homa.sms.data.SettingsStore
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,6 +45,8 @@ fun ArchivedScreen(
 ) {
     val viewModel: ConversationsViewModel = viewModel()
     val archived = viewModel.archived.collectAsLazyPagingItems()
+    val context = LocalContext.current
+    val settings by SettingsStore.get(context).settings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.undo)
@@ -125,6 +131,7 @@ fun ArchivedScreen(
                                     onToggleMute = {
                                         viewModel.toggleMuted(conversation)
                                     },
+                                    compact = settings.listDensity == ListDensity.COMPACT,
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }

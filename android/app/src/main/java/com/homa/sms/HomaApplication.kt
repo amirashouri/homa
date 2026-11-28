@@ -5,7 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.util.Log
 import com.homa.sms.data.ConfigPaths
+import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.MessageSync
+import com.homa.sms.data.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import uniffi.homa_core.FilterConfig
 import uniffi.homa_core.loadConfig
 import uniffi.homa_core.saveConfig
@@ -13,11 +19,24 @@ import java.io.File
 
 class HomaApplication : Application() {
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         ensureDefaultRules()
         MessageSync.start(this)
+        enforceRetention()
+    }
+
+    /** Applies the local auto-delete policy (7.6.9) on every cold start. */
+    private fun enforceRetention() {
+        val days = SettingsStore.get(this).settings.value.retentionDays
+        if (days <= 0) return
+        appScope.launch {
+            runCatching { MessageRepository(this@HomaApplication).pruneByRetention(days) }
+                .onFailure { Log.w(TAG, "Retention prune failed", it) }
+        }
     }
 
     private fun createNotificationChannel() {

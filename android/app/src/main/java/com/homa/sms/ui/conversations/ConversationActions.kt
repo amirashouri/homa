@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -38,6 +39,7 @@ fun ConversationTopBar(
     onOpenArchive: () -> Unit,
     onDeleteAll: () -> Unit,
     onOpenRules: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.app_name)) },
@@ -89,10 +91,18 @@ fun ConversationTopBar(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.filter_rules)) },
-                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Default.FilterAlt, contentDescription = null) },
                     onClick = {
                         onMenuExpandedChange(false)
                         onOpenRules()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings)) },
+                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onOpenSettings()
                     },
                 )
             }

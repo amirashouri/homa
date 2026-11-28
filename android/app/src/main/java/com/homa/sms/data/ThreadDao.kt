@@ -43,6 +43,9 @@ interface ThreadDao {
     @Query("UPDATE threads SET blocked = :blocked WHERE address = :address")
     suspend fun setBlockedForAddress(address: String, blocked: Boolean)
 
+    @Query("SELECT address FROM threads WHERE blocked = 1 ORDER BY address")
+    suspend fun blockedAddresses(): List<String>
+
     @Query("UPDATE threads SET notificationSound = :enabled WHERE address = :address")
     suspend fun setNotificationSoundForAddress(address: String, enabled: Boolean)
 

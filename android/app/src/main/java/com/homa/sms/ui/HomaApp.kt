@@ -3,18 +3,31 @@ package com.homa.sms.ui
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.homa.sms.data.LayoutMode
+import com.homa.sms.data.SettingsStore
 import com.homa.sms.ui.conversations.ArchivedScreen
 import com.homa.sms.ui.conversations.ConversationsScreen
 import com.homa.sms.ui.newmessage.NewMessageScreen
 import com.homa.sms.ui.rules.FilterRulesScreen
+import com.homa.sms.ui.settings.AboutScreen
+import com.homa.sms.ui.settings.BackupScreen
+import com.homa.sms.ui.settings.BlockedSendersScreen
+import com.homa.sms.ui.settings.FilterSandboxScreen
+import com.homa.sms.ui.settings.PermissionsScreen
+import com.homa.sms.ui.settings.SettingsScreen
 import com.homa.sms.ui.thread.ThreadScreen
 
 @Composable
@@ -25,11 +38,25 @@ fun HomaApp(
     initialBody: String? = null,
 ) {
     val navController = rememberNavController()
-    val configuration = LocalConfiguration.current
-    val isPersian = configuration.locales[0].language == "fa"
+    val context = LocalContext.current
+    val settings by SettingsStore.get(context).settings.collectAsState()
+    val systemDirection = LocalLayoutDirection.current
+    val systemDensity = LocalDensity.current
+
+    val direction = when (settings.layoutMode) {
+        LayoutMode.SYSTEM -> systemDirection
+        LayoutMode.RTL -> LayoutDirection.Rtl
+        LayoutMode.LTR -> LayoutDirection.Ltr
+    }
+    // The font scale multiplier is layered on top of the system accessibility
+    // setting instead of replacing it.
+    val scaledDensity = remember(systemDensity, settings.fontScale) {
+        Density(systemDensity.density, systemDensity.fontScale * settings.fontScale)
+    }
 
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (isPersian) LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides direction,
+        LocalDensity provides scaledDensity,
     ) {
         val addresses = (initialAddresses + listOfNotNull(initialAddress))
             .map { it.trim() }
@@ -58,6 +85,8 @@ fun HomaApp(
                     onOpenRules = { navController.navigate("rules") },
                     onOpenArchive = { navController.navigate("archived") },
                     onNewMessage = { navController.navigate("newMessage") },
+                    onOpenSettings = { navController.navigate("settings") },
+                    onOpenPermissions = { navController.navigate("settings/permissions") },
                 )
             }
             composable("archived") {
@@ -136,7 +165,36 @@ fun HomaApp(
                 )
             }
             composable("rules") {
-                FilterRulesScreen(onBack = { navController.popBackStack() })
+                FilterRulesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSandbox = { navController.navigate("sandbox") },
+                )
+            }
+            composable("sandbox") {
+                FilterSandboxScreen(onBack = { navController.popBackStack() })
+            }
+            composable("settings") {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenRules = { navController.navigate("rules") },
+                    onOpenBlockedSenders = { navController.navigate("settings/blocked") },
+                    onOpenSandbox = { navController.navigate("sandbox") },
+                    onOpenPermissions = { navController.navigate("settings/permissions") },
+                    onOpenBackup = { navController.navigate("settings/backup") },
+                    onOpenAbout = { navController.navigate("settings/about") },
+                )
+            }
+            composable("settings/blocked") {
+                BlockedSendersScreen(onBack = { navController.popBackStack() })
+            }
+            composable("settings/permissions") {
+                PermissionsScreen(onBack = { navController.popBackStack() })
+            }
+            composable("settings/backup") {
+                BackupScreen(onBack = { navController.popBackStack() })
+            }
+            composable("settings/about") {
+                AboutScreen(onBack = { navController.popBackStack() })
             }
         }
     }

@@ -31,6 +31,28 @@ pub enum SenderMatchType {
     StartsWith,
 }
 
+/// Which step of the priority chain decided a verdict. Used by the on-device
+/// filter sandbox so the UI can explain *why* a message is allowed or blocked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum RuleMatchKind {
+    WhitelistSender,
+    WhitelistContent,
+    BlockAllNamedSenders,
+    BlacklistSender,
+    BlacklistContent,
+    Fallback,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FilterExplanation {
+    pub verdict: FilterVerdict,
+    pub kind: RuleMatchKind,
+    /// Id of the rule that matched; `None` for `BlockAllNamedSenders`/`Fallback`.
+    pub rule_id: Option<String>,
+    /// The user-facing pattern/template of the matched rule, if any.
+    pub rule_text: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct SenderRule {
     pub id: String,
@@ -114,6 +136,19 @@ fn compile_content_set(rules: &[ContentRule]) -> Result<RegexSet, FilterError> {
     RegexSet::new(patterns).map_err(|e| FilterError::Regex(e.to_string()))
 }
 
+/// The first content rule that matches, in declaration order (priority).
+fn first_content_match<'a>(
+    rules: &'a [ContentRule],
+    normalized_text: &str,
+) -> Result<Option<&'a ContentRule>, FilterError> {
+    let set = compile_content_set(rules)?;
+    Ok(set
+        .matches(normalized_text)
+        .into_iter()
+        .next()
+        .and_then(|index| rules.get(index)))
+}
+
 fn sender_matches(rule: &SenderRule, normalized_sender: &str) -> bool {
     let pattern = normalize_persian(&rule.pattern);
     match rule.match_type {
@@ -151,6 +186,150 @@ pub fn save_config(file_path: String, config: FilterConfig) -> Result<(), Filter
     fs::write(path, json).map_err(|e| FilterError::Io(e.to_string()))
 }
 
+// ---------------------------------------------------------------------------
+// Rule import / export (7.6.6)
+// ---------------------------------------------------------------------------
+
+/// Version of the import/export envelope. Bump when the bundle shape changes
+/// so an older app can refuse a newer file instead of misreading it.
+const RULES_BUNDLE_VERSION: u32 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct RulesBundle {
+    version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    exported_at: Option<u64>,
+    config: FilterConfig,
+}
+
+/// Wraps a config in a versioned, pretty-printed JSON envelope.
+#[uniffi::export]
+pub fn export_rules_json(config: FilterConfig) -> Result<String, FilterError> {
+    let exported_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64);
+    let bundle = RulesBundle {
+        version: RULES_BUNDLE_VERSION,
+        exported_at,
+        config,
+    };
+    serde_json::to_string_pretty(&bundle).map_err(|e| FilterError::Json(e.to_string()))
+}
+
+/// Reads either an export envelope or a bare `homa_rules.json` file, so users
+/// can import a raw rules backup too.
+#[uniffi::export]
+pub fn import_rules_json(json: String) -> Result<FilterConfig, FilterError> {
+    let value: serde_json::Value =
+        serde_json::from_str(&json).map_err(|e| FilterError::Json(e.to_string()))?;
+
+    if value.get("config").is_some() {
+        let bundle: RulesBundle =
+            serde_json::from_value(value).map_err(|e| FilterError::Json(e.to_string()))?;
+        if bundle.version > RULES_BUNDLE_VERSION {
+            return Err(FilterError::Json(format!(
+                "rules file version {} is newer than supported version {}",
+                bundle.version, RULES_BUNDLE_VERSION
+            )));
+        }
+        validate_imported(&bundle.config)?;
+        return Ok(bundle.config);
+    }
+
+    let config: FilterConfig =
+        serde_json::from_value(value).map_err(|e| FilterError::Json(e.to_string()))?;
+    validate_imported(&config)?;
+    Ok(config)
+}
+
+/// True when a template still has at least one word or number to match.
+///
+/// A template made only of wildcards (`*`, `**`) matches every message, which
+/// would turn an imported "block" rule into "block everything".
+fn has_literal(text: &str) -> bool {
+    normalize_persian(text).chars().any(|c| c.is_alphanumeric())
+}
+
+/// Rejects imported rules that are structurally unsafe to apply. Editing aims
+/// for the same bar in the UI; this guards files that never went through it.
+fn validate_imported(config: &FilterConfig) -> Result<(), FilterError> {
+    for rule in config
+        .whitelist_content
+        .iter()
+        .chain(config.blacklist_content.iter())
+    {
+        if !has_literal(&rule.template) {
+            return Err(FilterError::Json(format!(
+                "content rule \"{}\" has no words or numbers and would match every message",
+                rule.template
+            )));
+        }
+    }
+    let empty_sender = config
+        .whitelist_senders
+        .iter()
+        .chain(config.blacklist_senders.iter())
+        .find(|rule| rule.pattern.trim().is_empty());
+    if empty_sender.is_some() {
+        return Err(FilterError::Json(
+            "sender rule with an empty pattern".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Union of two configs used by the import "merge" option. Rules are compared
+/// after normalization, so Persian/Arabic variants of the same pattern are not
+/// imported twice.
+#[uniffi::export]
+pub fn merge_configs(base: FilterConfig, incoming: FilterConfig) -> FilterConfig {
+    let mut merged = base;
+    merged.block_all_named_senders |= incoming.block_all_named_senders;
+
+    for rule in incoming.whitelist_senders {
+        let key = (normalize_persian(&rule.pattern), rule.match_type);
+        if !merged
+            .whitelist_senders
+            .iter()
+            .any(|existing| (normalize_persian(&existing.pattern), existing.match_type) == key)
+        {
+            merged.whitelist_senders.push(rule);
+        }
+    }
+    for rule in incoming.blacklist_senders {
+        let key = (normalize_persian(&rule.pattern), rule.match_type);
+        if !merged
+            .blacklist_senders
+            .iter()
+            .any(|existing| (normalize_persian(&existing.pattern), existing.match_type) == key)
+        {
+            merged.blacklist_senders.push(rule);
+        }
+    }
+    for rule in incoming.whitelist_content {
+        let key = normalize_persian(&rule.template);
+        if !merged
+            .whitelist_content
+            .iter()
+            .any(|existing| normalize_persian(&existing.template) == key)
+        {
+            merged.whitelist_content.push(rule);
+        }
+    }
+    for rule in incoming.blacklist_content {
+        let key = normalize_persian(&rule.template);
+        if !merged
+            .blacklist_content
+            .iter()
+            .any(|existing| normalize_persian(&existing.template) == key)
+        {
+            merged.blacklist_content.push(rule);
+        }
+    }
+    merged
+}
+
 /// Evaluate one SMS with strict priority ordering.
 ///
 /// 1. Whitelist senders (Exact / Contains / StartsWith) -> Allow
@@ -164,43 +343,86 @@ pub fn evaluate_sms(
     sender: String,
     body: String,
 ) -> Result<FilterVerdict, FilterError> {
+    Ok(explain_sms(config_path, sender, body)?.verdict)
+}
+
+/// Like [`evaluate_sms`] but also reports which step and rule decided it.
+///
+/// The verdict is produced by the exact same priority chain, so the sandbox can
+/// never show a different result from the real receive path.
+#[uniffi::export]
+pub fn explain_sms(
+    config_path: String,
+    sender: String,
+    body: String,
+) -> Result<FilterExplanation, FilterError> {
     let config = load_config(config_path)?;
     let normalized_sender = normalize_persian(&sender);
     let normalized_body = normalize_persian(&body);
 
     // 1. Whitelist senders
-    if config
+    if let Some(rule) = config
         .whitelist_senders
         .iter()
-        .any(|rule| sender_matches(rule, &normalized_sender))
+        .find(|rule| sender_matches(rule, &normalized_sender))
     {
-        return Ok(FilterVerdict::Allow);
+        return Ok(FilterExplanation {
+            verdict: FilterVerdict::Allow,
+            kind: RuleMatchKind::WhitelistSender,
+            rule_id: Some(rule.id.clone()),
+            rule_text: Some(rule.pattern.clone()),
+        });
     }
 
     // 2. Whitelist content (OTP / verification / transaction codes win)
-    if compile_content_set(&config.whitelist_content)?.is_match(&normalized_body) {
-        return Ok(FilterVerdict::Allow);
+    if let Some(rule) = first_content_match(&config.whitelist_content, &normalized_body)? {
+        return Ok(FilterExplanation {
+            verdict: FilterVerdict::Allow,
+            kind: RuleMatchKind::WhitelistContent,
+            rule_id: Some(rule.id.clone()),
+            rule_text: Some(rule.template.clone()),
+        });
     }
 
     // 3. Named senders and explicit sender blacklist
     if config.block_all_named_senders && is_alphanumeric_sender(&normalized_sender) {
-        return Ok(FilterVerdict::Junk);
+        return Ok(FilterExplanation {
+            verdict: FilterVerdict::Junk,
+            kind: RuleMatchKind::BlockAllNamedSenders,
+            rule_id: None,
+            rule_text: None,
+        });
     }
-    if config
+    if let Some(rule) = config
         .blacklist_senders
         .iter()
-        .any(|rule| sender_matches(rule, &normalized_sender))
+        .find(|rule| sender_matches(rule, &normalized_sender))
     {
-        return Ok(FilterVerdict::Junk);
+        return Ok(FilterExplanation {
+            verdict: FilterVerdict::Junk,
+            kind: RuleMatchKind::BlacklistSender,
+            rule_id: Some(rule.id.clone()),
+            rule_text: Some(rule.pattern.clone()),
+        });
     }
 
     // 4. Blacklist content
-    if compile_content_set(&config.blacklist_content)?.is_match(&normalized_body) {
-        return Ok(FilterVerdict::Junk);
+    if let Some(rule) = first_content_match(&config.blacklist_content, &normalized_body)? {
+        return Ok(FilterExplanation {
+            verdict: FilterVerdict::Junk,
+            kind: RuleMatchKind::BlacklistContent,
+            rule_id: Some(rule.id.clone()),
+            rule_text: Some(rule.template.clone()),
+        });
     }
 
     // 5. Fallback
-    Ok(FilterVerdict::Allow)
+    Ok(FilterExplanation {
+        verdict: FilterVerdict::Allow,
+        kind: RuleMatchKind::Fallback,
+        rule_id: None,
+        rule_text: None,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +675,138 @@ mod tests {
             )
             .unwrap(),
             FilterVerdict::Allow
+        );
+    }
+
+    #[test]
+    fn explanation_reports_the_rule_that_decided() {
+        let path = unique_path("explain");
+        save_config(
+            path.clone(),
+            config(
+                false,
+                vec![SenderRule {
+                    id: "bank".into(),
+                    pattern: "Bank".into(),
+                    match_type: SenderMatchType::Contains,
+                }],
+                vec![],
+                vec![],
+                vec![ContentRule {
+                    id: "discount".into(),
+                    template: "تخفیف * درصد".into(),
+                }],
+            ),
+        )
+        .unwrap();
+
+        let blocked =
+            explain_sms(path.clone(), "0912".into(), "تـخـفـیـف ۲۰ درصد".into()).unwrap();
+        assert_eq!(blocked.verdict, FilterVerdict::Junk);
+        assert_eq!(blocked.kind, RuleMatchKind::BlacklistContent);
+        assert_eq!(blocked.rule_id.as_deref(), Some("discount"));
+
+        let allowed = explain_sms(path.clone(), "Melli Bank".into(), "hello".into()).unwrap();
+        assert_eq!(allowed.verdict, FilterVerdict::Allow);
+        assert_eq!(allowed.kind, RuleMatchKind::WhitelistSender);
+        assert_eq!(allowed.rule_id.as_deref(), Some("bank"));
+
+        let fallback = explain_sms(path, "0912".into(), "سلام".into()).unwrap();
+        assert_eq!(fallback.verdict, FilterVerdict::Allow);
+        assert_eq!(fallback.kind, RuleMatchKind::Fallback);
+        assert!(fallback.rule_id.is_none());
+    }
+
+    #[test]
+    fn rules_json_roundtrip_and_version_guard() {
+        let original = FilterConfig::default();
+        let json = export_rules_json(original.clone()).unwrap();
+        assert!(json.contains("\"version\": 1"));
+        assert_eq!(import_rules_json(json).unwrap(), original);
+
+        // A bare config file (the on-device format) also imports.
+        let bare = serde_json::to_string(&original).unwrap();
+        assert_eq!(import_rules_json(bare).unwrap(), original);
+
+        // Newer envelope versions are rejected instead of half-read.
+        let newer = r#"{"version": 99, "config": {"block_all_named_senders": false,
+            "whitelist_senders": [], "whitelist_content": [],
+            "blacklist_senders": [], "blacklist_content": []}}"#;
+        let err = import_rules_json(newer.into()).unwrap_err();
+        assert!(matches!(err, FilterError::Json(message) if message.contains("newer")));
+    }
+
+    #[test]
+    fn merge_skips_normalized_duplicates() {
+        let base = config(
+            false,
+            vec![SenderRule {
+                id: "a".into(),
+                pattern: "Snapp".into(),
+                match_type: SenderMatchType::Exact,
+            }],
+            vec![],
+            vec![],
+            vec![],
+        );
+        let incoming = config(
+            true,
+            vec![
+                SenderRule {
+                    id: "b".into(),
+                    pattern: "snapp".into(),
+                    match_type: SenderMatchType::Exact,
+                },
+                SenderRule {
+                    id: "c".into(),
+                    pattern: "Divar".into(),
+                    match_type: SenderMatchType::Contains,
+                },
+            ],
+            vec![ContentRule {
+                id: "w".into(),
+                template: " رمز ".into(),
+            }],
+            vec![],
+            vec![ContentRule {
+                id: "d".into(),
+                template: "تـخـفـیـف ویژه".into(),
+            }],
+        );
+
+        let merged = merge_configs(base, incoming);
+        assert!(merged.block_all_named_senders);
+        assert_eq!(merged.whitelist_senders.len(), 2);
+        assert_eq!(merged.whitelist_content.len(), 1);
+        assert_eq!(merged.blacklist_content.len(), 1);
+    }
+
+    #[test]
+    fn import_rejects_catch_all_and_empty_rules() {
+        // A wildcard-only content rule would block every message.
+        let catch_all = r#"{"version": 1, "config": {"block_all_named_senders": false,
+            "whitelist_senders": [], "whitelist_content": [],
+            "blacklist_senders": [], "blacklist_content": [
+                {"id": "x", "template": "*"}]}}"#;
+        let err = import_rules_json(catch_all.into()).unwrap_err();
+        assert!(matches!(err, FilterError::Json(message) if message.contains("every message")));
+
+        // An empty sender pattern can never match and is a file error.
+        let empty_sender = r#"{"block_all_named_senders": false,
+            "whitelist_senders": [], "whitelist_content": [],
+            "blacklist_senders": [{"id": "y", "pattern": "  ", "match_type": "Exact"}],
+            "blacklist_content": []}"#;
+        let err = import_rules_json(empty_sender.into()).unwrap_err();
+        assert!(matches!(err, FilterError::Json(message) if message.contains("empty pattern")));
+
+        // Wildcards mixed with a literal are still valid templates.
+        let valid = r#"{"block_all_named_senders": false,
+            "whitelist_senders": [], "whitelist_content": [],
+            "blacklist_senders": [],
+            "blacklist_content": [{"id": "z", "template": "لغو *"}]}"#;
+        assert_eq!(
+            import_rules_json(valid.into()).unwrap().blacklist_content.len(),
+            1
         );
     }
 }

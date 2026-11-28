@@ -104,6 +104,12 @@ Rules are templates, not raw regex: `*` is the only wildcard. Each literal
 segment is `regex::escape`d and joined with `.*`. Content rules compile into a
 `RegexSet` for a single linear pass.
 
+`explain_sms` runs the same chain and returns the deciding step plus the matched
+rule, which backs the Android filter sandbox. `export_rules_json` /
+`import_rules_json` / `merge_configs` implement the versioned rule backup used
+by import/export; imports reject wildcard-only templates and empty sender
+patterns because those would match every message.
+
 Every sender and body is normalized first (`normalizer.rs`):
 Arabic Kaf/Yeh/Heh variants → Persian; Persian and Arabic-Indic digits → ASCII;
 Tatweel removed; ZWNJ/ZWJ/whitespace collapsed; Latin lowercased; trimmed.
@@ -186,7 +192,11 @@ Toolchain notes:
 | In-thread search and links | `ui/thread/ThreadSearchBar.kt`, `ui/thread/MessageText.kt`, `ui/common/MessageLinks.kt` |
 | Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
 | Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
-| Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `AddRuleDialog.kt` |
+| Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `ui/rules/RuleEditorDialog.kt`, `ui/rules/RuleTarget.kt` |
+| Android settings screen | `ui/settings/SettingsScreen.kt`, `data/SettingsStore.kt` |
+| Android permission onboarding | `ui/settings/PermissionsScreen.kt`, `util/AppPermissions.kt`, `util/DefaultSms.kt` |
+| Android filter sandbox | `ui/settings/FilterSandboxScreen.kt` (Rust `explain_sms`) |
+| Android backup, export & retention | `ui/settings/BackupScreen.kt`, `data/MessageExport.kt`, `data/RetentionPolicy.kt` |
 | Android Baseline Profile | `baselineprofile/.../BaselineProfileGenerator.kt`, then regenerate |
 | Android theme / design tokens | `ui/theme/Color.kt`, `ui/theme/Theme.kt` |
 | Android date formatting | `ui/common/Formatters.kt`, `ui/common/JalaliDate.kt` |
@@ -249,6 +259,14 @@ Toolchain notes:
   reports the SMS as `SENT`.
 - **Drafts are SharedPreferences, not Room.** `DraftStore` keys by recipient
   address; sending clears the entry.
+- **Appearance and retention settings are SharedPreferences too** (`SettingsStore`).
+  Theme is applied in `MainActivity`, font scale and reading direction in
+  `HomaApp`, list density in the conversation lists. Retention pruning deletes
+  provider rows first (provider is source of truth) then Room, and runs from
+  `HomaApplication.onCreate`.
+- **Rule import never trusts a file.** `import_rules_json` rejects newer bundle
+  versions, wildcard-only templates and empty sender patterns; merging dedupes
+  after normalization. Rule editing in the app validates before saving.
 - **Dual-SIM selection is optional.** `READ_PHONE_STATE` may be denied; then
   the selector hides and `SmsSender` falls back to the default subscription.
 - `android/local.properties`, build outputs, and `.idea/` are git-ignored.

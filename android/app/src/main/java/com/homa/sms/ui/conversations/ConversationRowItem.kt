@@ -81,6 +81,7 @@ fun ConversationRowItem(
     onMarkUnread: (() -> Unit)? = null,
     onTogglePin: (() -> Unit)? = null,
     onToggleMute: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     val context = LocalContext.current
     var label by remember(conversation.address) {
@@ -151,7 +152,7 @@ fun ConversationRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
+                .heightIn(min = if (compact) 60.dp else 72.dp)
                 .background(
                     if (selected) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.surface
@@ -160,7 +161,10 @@ fun ConversationRowItem(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = if (compact) 6.dp else 10.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {

@@ -217,15 +217,25 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 7.6 Settings, rules & onboarding
 
-- [ ] **7.6.1 Settings screen** — theme (system/light/dark), font size, list density, RTL/LTR override
-- [ ] **7.6.2 Live default-app status** — re-check the role on resume, role-loss banner, re-request flow
-- [ ] **7.6.3 Permission onboarding** — rationale screens, per-permission denied recovery, “open app settings” action
-- [ ] **7.6.4 Blocked senders screen** — app-local block list, unblock, block from thread/list; optional system block-list integration where permitted
-- [ ] **7.6.5 Rule editing and validation** — edit existing rules, duplicate detection, invalid-pattern feedback, reorder priority, reset to defaults
-- [ ] **7.6.6 Import/export rules** — versioned JSON via SAF with merge/replace choice
-- [ ] **7.6.7 On-device filter sandbox** — test sender+body against current rules and show which rule matched (parity with iOS `TestFilterView`)
-- [ ] **7.6.8 About and privacy screen** — version, licenses, open-source link, no-network/no-analytics statement
-- [ ] **7.6.9 Backup and retention** — local SMS export, optional auto-delete of old messages, storage usage
+> **7.6 complete (2026-11-28):** `SettingsScreen` exposes theme, font scale,
+> list density and a RTL/LTR override backed by `SettingsStore`; the default
+> role is re-checked on resume with a distinct role-loss banner; a
+> permissions screen explains each group and recovers denied grants; blocked
+> senders, rule editing/validation/reordering, versioned rule import/export,
+> the on-device sandbox (backed by a new Rust `explain_sms`) and the About,
+> backup and retention screens live under `ui/settings/`. Android now reads the
+> shipped default rules from the Rust core (`RulesRepository.defaults()`) so
+> "reset to defaults" cannot drift from the engine.
+
+- [x] **7.6.1 Settings screen** — theme (system/light/dark), font size, list density, RTL/LTR override
+- [x] **7.6.2 Live default-app status** — re-check the role on resume, role-loss banner, re-request flow
+- [x] **7.6.3 Permission onboarding** — rationale screens, per-permission denied recovery, “open app settings” action
+- [x] **7.6.4 Blocked senders screen** — app-local block list, unblock, block from thread/list; optional system block-list integration where permitted
+- [x] **7.6.5 Rule editing and validation** — edit existing rules, duplicate detection, invalid-pattern feedback, reorder priority, reset to defaults
+- [x] **7.6.6 Import/export rules** — versioned JSON via SAF with merge/replace choice
+- [x] **7.6.7 On-device filter sandbox** — test sender+body against current rules and show which rule matched (parity with iOS `TestFilterView`)
+- [x] **7.6.8 About and privacy screen** — version, licenses, open-source link, no-network/no-analytics statement
+- [x] **7.6.9 Backup and retention** — local SMS export, optional auto-delete of old messages, storage usage
 
 ### 7.7 Platform integration and polish
 

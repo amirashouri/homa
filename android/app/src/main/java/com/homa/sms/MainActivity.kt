@@ -7,8 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.homa.sms.data.MessageSync
+import com.homa.sms.data.SettingsStore
+import com.homa.sms.data.ThemeMode
 import com.homa.sms.ui.HomaApp
 import com.homa.sms.ui.theme.HomaTheme
 
@@ -32,7 +37,13 @@ class MainActivity : ComponentActivity() {
         val initialBody = intent.getStringExtra("body")
 
         setContent {
-            HomaTheme {
+            val settings by SettingsStore.get(applicationContext).settings.collectAsState()
+            val darkTheme = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            HomaTheme(darkTheme = darkTheme) {
                 LaunchedEffect(Unit) {
                     requestPermissions.launch(
                         arrayOf(

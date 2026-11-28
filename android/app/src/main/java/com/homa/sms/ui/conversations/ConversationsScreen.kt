@@ -68,6 +68,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
+import com.homa.sms.data.ListDensity
+import com.homa.sms.data.SettingsStore
+import com.homa.sms.util.AppPermissions
+import com.homa.sms.util.PermissionGroup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -79,15 +83,21 @@ fun ConversationsScreen(
     onOpenRules: () -> Unit,
     onOpenArchive: () -> Unit,
     onNewMessage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPermissions: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: ConversationsViewModel = viewModel()
+    val settings by SettingsStore.get(context).settings.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchActive by remember { mutableStateOf(false) }
     var showListMenu by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var notificationsEnabled by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    var smsPermissionsMissing by remember {
+        mutableStateOf(!AppPermissions.isGranted(context, PermissionGroup.SMS))
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -96,6 +106,10 @@ fun ConversationsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsEnabled =
                     NotificationManagerCompat.from(context).areNotificationsEnabled()
+                smsPermissionsMissing = !AppPermissions.isGranted(context, PermissionGroup.SMS)
+                // Role can be revoked outside the app (another SMS app takes it),
+                // so re-check on every resume instead of trusting a startup value.
+                viewModel.refreshDefaultState()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -111,6 +125,7 @@ fun ConversationsScreen(
     val isSpamTab = selectedTab == 1
 
     val isDefault by viewModel.isDefault.collectAsState()
+    val roleLost by viewModel.roleLost.collectAsState()
     val refreshing by viewModel.refreshing.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
@@ -159,6 +174,15 @@ fun ConversationsScreen(
     ) {
         viewModel.refreshDefaultState()
         viewModel.syncNow()
+    }
+
+    fun requestDefaultRole() {
+        val intent = viewModel.createDefaultRoleIntent()
+        if (intent != null) {
+            roleLauncher.launch(intent)
+        } else {
+            Toast.makeText(context, R.string.role_unavailable, Toast.LENGTH_SHORT).show()
+        }
     }
 
     BackHandler(enabled = selectionMode || searchActive) {
@@ -232,6 +256,7 @@ fun ConversationsScreen(
                     onOpenArchive = onOpenArchive,
                     onDeleteAll = { confirmDeleteAll = true },
                     onOpenRules = onOpenRules,
+                    onOpenSettings = onOpenSettings,
                 )
             }
         },
@@ -248,20 +273,14 @@ fun ConversationsScreen(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (!isDefault) {
-                DefaultSmsCard(
-                    onRequestRole = {
-                        val intent = viewModel.createDefaultRoleIntent()
-                        if (intent != null) {
-                            roleLauncher.launch(intent)
-                        } else {
-                            Toast.makeText(
-                                context,
-                                "RoleManager unavailable",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                )
+                if (roleLost) {
+                    RoleLostCard(onRequestRole = ::requestDefaultRole)
+                } else {
+                    DefaultSmsCard(onRequestRole = ::requestDefaultRole)
+                }
+            }
+            if (smsPermissionsMissing) {
+                PermissionsCard(onOpenPermissions = onOpenPermissions)
             }
             if (!notificationsEnabled) {
                 NotificationPermissionCard(
@@ -341,6 +360,7 @@ fun ConversationsScreen(
                         selected = selected,
                         isSpamTab = isSpamTab,
                         searching = searchActive && searchQuery.isNotBlank(),
+                        compact = settings.listDensity == ListDensity.COMPACT,
                         onToggleSelection = onToggleSelectionLambda,
                         onOpen = onOpenLambda,
                         onArchive = onArchiveLambda,
@@ -447,6 +467,62 @@ private fun DefaultSmsCard(onRequestRole: () -> Unit) {
 }
 
 private const val EXPANDED_CARD_DELAY_MS = 3_000L
+
+/**
+ * Shown when Homa held ROLE_SMS and lost it while installed: filtering has
+ * stopped, so this is an error state rather than the first-run nudge.
+ */
+@Composable
+private fun RoleLostCard(onRequestRole: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.role_lost_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.role_lost_body),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onRequestRole) {
+                Text(stringResource(R.string.set_default_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionsCard(onOpenPermissions: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.permission_sms_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.permission_sms_rationale),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onOpenPermissions) {
+                Text(stringResource(R.string.review_permissions))
+            }
+        }
+    }
+}
 
 @Composable
 private fun NotificationPermissionCard(onOpenSettings: () -> Unit) {

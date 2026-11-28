@@ -214,4 +214,10 @@ interface MessageDao {
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = 0 ORDER BY timestamp DESC LIMIT 50")
     suspend fun recentInboxAddresses(): List<String>
 
+    @Query("DELETE FROM messages WHERE timestamp < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long): Int
+
+    @Query("SELECT COUNT(*) FROM messages")
+    suspend fun messageCount(): Int
+
 }

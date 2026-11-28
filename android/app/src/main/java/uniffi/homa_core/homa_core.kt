@@ -717,6 +717,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -734,7 +742,15 @@ internal interface UniffiLib : Library {
 
     fun uniffi_homa_core_fn_func_evaluate_sms(`configPath`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_homa_core_fn_func_explain_sms(`configPath`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_homa_core_fn_func_export_rules_json(`config`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_homa_core_fn_func_import_rules_json(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_homa_core_fn_func_load_config(`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_homa_core_fn_func_merge_configs(`base`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_homa_core_fn_func_save_config(`filePath`: RustBuffer.ByValue,`config`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -852,7 +868,15 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_homa_core_checksum_func_evaluate_sms(
     ): Short
+    fun uniffi_homa_core_checksum_func_explain_sms(
+    ): Short
+    fun uniffi_homa_core_checksum_func_export_rules_json(
+    ): Short
+    fun uniffi_homa_core_checksum_func_import_rules_json(
+    ): Short
     fun uniffi_homa_core_checksum_func_load_config(
+    ): Short
+    fun uniffi_homa_core_checksum_func_merge_configs(
     ): Short
     fun uniffi_homa_core_checksum_func_save_config(
     ): Short
@@ -876,7 +900,19 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_homa_core_checksum_func_evaluate_sms() != 13935.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_homa_core_checksum_func_explain_sms() != 14029.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_homa_core_checksum_func_export_rules_json() != 30859.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_homa_core_checksum_func_import_rules_json() != 27763.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_homa_core_checksum_func_load_config() != 11615.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_homa_core_checksum_func_merge_configs() != 35201.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_homa_core_checksum_func_save_config() != 26109.toShort()) {
@@ -1087,6 +1123,52 @@ public object FfiConverterTypeFilterConfig: FfiConverterRustBuffer<FilterConfig>
 
 
 
+data class FilterExplanation (
+    var `verdict`: FilterVerdict, 
+    var `kind`: RuleMatchKind, 
+    /**
+     * Id of the rule that matched; `None` for `BlockAllNamedSenders`/`Fallback`.
+     */
+    var `ruleId`: kotlin.String?, 
+    /**
+     * The user-facing pattern/template of the matched rule, if any.
+     */
+    var `ruleText`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFilterExplanation: FfiConverterRustBuffer<FilterExplanation> {
+    override fun read(buf: ByteBuffer): FilterExplanation {
+        return FilterExplanation(
+            FfiConverterTypeFilterVerdict.read(buf),
+            FfiConverterTypeRuleMatchKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FilterExplanation) = (
+            FfiConverterTypeFilterVerdict.allocationSize(value.`verdict`) +
+            FfiConverterTypeRuleMatchKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`ruleId`) +
+            FfiConverterOptionalString.allocationSize(value.`ruleText`)
+    )
+
+    override fun write(value: FilterExplanation, buf: ByteBuffer) {
+            FfiConverterTypeFilterVerdict.write(value.`verdict`, buf)
+            FfiConverterTypeRuleMatchKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`ruleId`, buf)
+            FfiConverterOptionalString.write(value.`ruleText`, buf)
+    }
+}
+
+
+
 data class SenderRule (
     var `id`: kotlin.String, 
     var `pattern`: kotlin.String, 
@@ -1254,6 +1336,44 @@ public object FfiConverterTypeFilterVerdict: FfiConverterRustBuffer<FilterVerdic
 
 
 
+/**
+ * Which step of the priority chain decided a verdict. Used by the on-device
+ * filter sandbox so the UI can explain *why* a message is allowed or blocked.
+ */
+
+enum class RuleMatchKind {
+    
+    WHITELIST_SENDER,
+    WHITELIST_CONTENT,
+    BLOCK_ALL_NAMED_SENDERS,
+    BLACKLIST_SENDER,
+    BLACKLIST_CONTENT,
+    FALLBACK;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRuleMatchKind: FfiConverterRustBuffer<RuleMatchKind> {
+    override fun read(buf: ByteBuffer) = try {
+        RuleMatchKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RuleMatchKind) = 4UL
+
+    override fun write(value: RuleMatchKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class SenderMatchType {
     
@@ -1282,6 +1402,38 @@ public object FfiConverterTypeSenderMatchType: FfiConverterRustBuffer<SenderMatc
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
 
 
 
@@ -1358,6 +1510,49 @@ public object FfiConverterSequenceTypeSenderRule: FfiConverterRustBuffer<List<Se
     
 
         /**
+         * Like [`evaluate_sms`] but also reports which step and rule decided it.
+         *
+         * The verdict is produced by the exact same priority chain, so the sandbox can
+         * never show a different result from the real receive path.
+         */
+    @Throws(FilterException::class) fun `explainSms`(`configPath`: kotlin.String, `sender`: kotlin.String, `body`: kotlin.String): FilterExplanation {
+            return FfiConverterTypeFilterExplanation.lift(
+    uniffiRustCallWithError(FilterException) { _status ->
+    UniffiLib.INSTANCE.uniffi_homa_core_fn_func_explain_sms(
+        FfiConverterString.lower(`configPath`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Wraps a config in a versioned, pretty-printed JSON envelope.
+         */
+    @Throws(FilterException::class) fun `exportRulesJson`(`config`: FilterConfig): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FilterException) { _status ->
+    UniffiLib.INSTANCE.uniffi_homa_core_fn_func_export_rules_json(
+        FfiConverterTypeFilterConfig.lower(`config`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Reads either an export envelope or a bare `homa_rules.json` file, so users
+         * can import a raw rules backup too.
+         */
+    @Throws(FilterException::class) fun `importRulesJson`(`json`: kotlin.String): FilterConfig {
+            return FfiConverterTypeFilterConfig.lift(
+    uniffiRustCallWithError(FilterException) { _status ->
+    UniffiLib.INSTANCE.uniffi_homa_core_fn_func_import_rules_json(
+        FfiConverterString.lower(`json`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Load rules from `file_path`; a missing file yields [`FilterConfig::default`].
          */
     @Throws(FilterException::class) fun `loadConfig`(`filePath`: kotlin.String): FilterConfig {
@@ -1365,6 +1560,20 @@ public object FfiConverterSequenceTypeSenderRule: FfiConverterRustBuffer<List<Se
     uniffiRustCallWithError(FilterException) { _status ->
     UniffiLib.INSTANCE.uniffi_homa_core_fn_func_load_config(
         FfiConverterString.lower(`filePath`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Union of two configs used by the import "merge" option. Rules are compared
+         * after normalization, so Persian/Arabic variants of the same pattern are not
+         * imported twice.
+         */ fun `mergeConfigs`(`base`: FilterConfig, `incoming`: FilterConfig): FilterConfig {
+            return FfiConverterTypeFilterConfig.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_homa_core_fn_func_merge_configs(
+        FfiConverterTypeFilterConfig.lower(`base`),FfiConverterTypeFilterConfig.lower(`incoming`),_status)
 }
     )
     }

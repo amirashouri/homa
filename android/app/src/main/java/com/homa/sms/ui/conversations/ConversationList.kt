@@ -56,6 +56,7 @@ fun ConversationList(
     onToggleMute: (Conversation) -> Unit,
     onGoToInbox: () -> Unit,
     onClearSearch: () -> Unit,
+    compact: Boolean = false,
 ) {
     val selectionMode = selected.isNotEmpty()
     val context = LocalContext.current
@@ -149,6 +150,7 @@ fun ConversationList(
                                 onMarkUnread = { onMarkUnread(conversation) },
                                 onTogglePin = { onTogglePin(conversation) },
                                 onToggleMute = { onToggleMute(conversation) },
+                                compact = compact,
                             )
                     }
                 }

@@ -1,11 +1,7 @@
 package com.homa.sms.ui.conversations
 
 import android.app.Application
-import android.app.role.RoleManager
 import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import android.provider.Telephony
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -19,6 +15,7 @@ import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
 import com.homa.sms.data.effectiveUnread
 import com.homa.sms.util.ContactUtils
+import com.homa.sms.util.DefaultSms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -56,22 +53,19 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private val searchHistory = SearchHistory(app)
     private val appContext: Application = app
 
-    /** RoleManager only exists on API 29+; older devices use ACTION_CHANGE_DEFAULT. */
-    private val roleManager: RoleManager? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            app.getSystemService(RoleManager::class.java)
-        } else {
-            null
-        }
-
     private val query = MutableStateFlow("")
 
     val inbox: Flow<PagingData<Conversation>> = pager(isSpam = false, archived = false)
     val spam: Flow<PagingData<Conversation>> = pager(isSpam = true, archived = false)
     val archived: Flow<PagingData<Conversation>> = pager(isSpam = null, archived = true)
 
-    private val _isDefault = MutableStateFlow(isDefaultSms())
+    private val _isDefault = MutableStateFlow(DefaultSms.isDefault(app))
     val isDefault: StateFlow<Boolean> = _isDefault
+
+    /** True after the app had the role and lost it, which gets a louder banner. */
+    private val _roleLost = MutableStateFlow(false)
+    val roleLost: StateFlow<Boolean> = _roleLost
+    private var sawDefaultRole = _isDefault.value
 
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
@@ -107,16 +101,18 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshDefaultState() {
-        _isDefault.value = isDefaultSms()
+        val nowDefault = DefaultSms.isDefault(appContext)
+        if (nowDefault) {
+            sawDefaultRole = true
+            _roleLost.value = false
+        } else if (sawDefaultRole) {
+            // The user (or the system) revoked ROLE_SMS while Homa was running.
+            _roleLost.value = true
+        }
+        _isDefault.value = nowDefault
     }
 
-    fun createDefaultRoleIntent(): Intent? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            roleManager?.createRequestRoleIntent(RoleManager.ROLE_SMS)
-        } else {
-            Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
-                .putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, appContext.packageName)
-        }
+    fun createDefaultRoleIntent(): Intent? = DefaultSms.requestIntent(appContext)
 
     fun syncNow() {
         viewModelScope.launch { messages.syncNow() }
@@ -336,18 +332,6 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { data -> data.mapPagingData { it.toConversation(isSpam) } }
             .cachedIn(viewModelScope)
-
-    private fun isDefaultSms(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return roleManager?.isRoleHeld(RoleManager.ROLE_SMS) == true
-        }
-        @Suppress("DEPRECATION")
-        val current = Settings.Secure.getString(
-            appContext.contentResolver,
-            "sms_default_application",
-        )
-        return current == appContext.packageName
-    }
 
     companion object {
         private const val UNDO_WINDOW_MS = 4_000L

@@ -118,6 +118,11 @@ class MessageRepository(private val context: Context) {
         threadDao.setBlockedForAddress(address, false)
     }
 
+    /** Addresses whose whole conversation was blocked from a thread or the list. */
+    suspend fun blockedThreadAddresses(): List<String> = withContext(Dispatchers.IO) {
+        threadDao.blockedAddresses()
+    }
+
     suspend fun setNotificationSound(address: String, enabled: Boolean) =
         withContext(Dispatchers.IO) {
             threadDao.setNotificationSoundForAddress(address, enabled)
@@ -475,6 +480,52 @@ class MessageRepository(private val context: Context) {
 
     suspend fun recentInboxAddresses(): List<String> = withContext(Dispatchers.IO) {
         dao.recentInboxAddresses()
+    }
+
+    // ---- Storage, backup & retention (7.6.9) --------------------------------
+
+    suspend fun allMessages(): List<MessageEntity> = withContext(Dispatchers.IO) {
+        dao.allMessages()
+    }
+
+    suspend fun messageCount(): Int = withContext(Dispatchers.IO) { dao.messageCount() }
+
+    /**
+     * Deletes messages older than [retentionDays] from the provider first (the
+     * provider is the source of truth, so local-only deletion would be undone
+     * by the next sync) and then from Room.
+     */
+    suspend fun pruneByRetention(retentionDays: Int): Int = withContext(Dispatchers.IO) {
+        val cutoff = RetentionPolicy.cutoff(System.currentTimeMillis(), retentionDays)
+            ?: return@withContext 0
+        try {
+            context.contentResolver.delete(
+                Telephony.Sms.CONTENT_URI,
+                "${Telephony.Sms.DATE} < ?",
+                arrayOf(cutoff.toString()),
+            )
+        } catch (_: Exception) {
+            // Not the default app: still trim Homa's local mirror. A later sync
+            // may re-import provider rows, which is preferable to blocking the
+            // whole policy on a provider permission.
+        }
+        val deleted = dao.deleteOlderThan(cutoff)
+        if (deleted > 0) {
+            threadDao.deleteOrphans()
+            Notifications.refreshSummary(context)
+        }
+        deleted
+    }
+
+    /** Size of the message database (WAL included) plus the rules file. */
+    suspend fun storageBytes(): Long = withContext(Dispatchers.IO) {
+        val database = context.getDatabasePath("homa_messages.db")
+        listOf(
+            database,
+            java.io.File("${database.path}-wal"),
+            java.io.File("${database.path}-shm"),
+            ConfigPaths.configFile(context),
+        ).filter { it.exists() }.sumOf { it.length() }
     }
 
     private fun queryProviderMeta(providerId: Long): ProviderMeta? {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,24 +22,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
+import com.homa.sms.data.ExistingRule
+import com.homa.sms.data.RuleValidation
+import com.homa.sms.data.RuleValidator
 import uniffi.homa_core.SenderMatchType
 
+/**
+ * Add or edit one rule (7.6.5). Validation is live: blank rules, duplicates
+ * (after normalization) and wildcard-only templates disable the confirm action
+ * and explain why.
+ */
 @Composable
-internal fun AddRuleDialog(
-    target: AddTarget,
+internal fun RuleEditorDialog(
+    target: RuleTarget,
+    existing: List<RuleItem>,
+    initial: RuleItem? = null,
     onDismiss: () -> Unit,
     onConfirm: (String, SenderMatchType) -> Unit,
 ) {
-    var pattern by remember { mutableStateOf("") }
-    var matchType by remember { mutableStateOf(SenderMatchType.EXACT) }
-    val isSender = target == AddTarget.WHITE_SENDER || target == AddTarget.BLACK_SENDER
+    var pattern by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
+    var matchType by remember(initial) {
+        mutableStateOf(initial?.matchType ?: SenderMatchType.EXACT)
+    }
+    val isSender = target.isSender
+    val editing = initial != null
+
+    val validation = RuleValidator.validate(
+        pattern = pattern,
+        matchType = if (isSender) matchType else null,
+        existing = existing.map {
+            ExistingRule(it.text, if (isSender) it.matchType else null)
+        },
+    )
+    val errorText = when (validation) {
+        RuleValidation.OK, RuleValidation.EMPTY -> null
+        RuleValidation.DUPLICATE -> stringResource(R.string.rule_error_duplicate)
+        RuleValidation.TOO_BROAD -> stringResource(R.string.rule_error_too_broad)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                if (isSender) stringResource(R.string.add_sender)
-                else stringResource(R.string.add_template),
+                when {
+                    editing && isSender -> stringResource(R.string.edit_sender_rule)
+                    editing -> stringResource(R.string.edit_keyword_rule)
+                    isSender -> stringResource(R.string.add_sender)
+                    else -> stringResource(R.string.add_template)
+                },
             )
         },
         text = {
@@ -51,6 +82,12 @@ internal fun AddRuleDialog(
                             if (isSender) stringResource(R.string.sender_pattern)
                             else stringResource(R.string.template_hint),
                         )
+                    },
+                    isError = errorText != null,
+                    supportingText = if (errorText != null) {
+                        { Text(errorText, color = MaterialTheme.colorScheme.error) }
+                    } else {
+                        null
                     },
                     singleLine = true,
                 )
@@ -84,13 +121,16 @@ internal fun AddRuleDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (pattern.isNotBlank()) {
+            TextButton(
+                enabled = validation == RuleValidation.OK,
+                onClick = {
                     onConfirm(pattern.trim(), matchType)
                     onDismiss()
-                }
-            }) {
-                Text(stringResource(R.string.add))
+                },
+            ) {
+                Text(
+                    if (editing) stringResource(R.string.save) else stringResource(R.string.add),
+                )
             }
         },
         dismissButton = {
