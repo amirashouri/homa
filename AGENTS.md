@@ -160,8 +160,10 @@ CI (`.github/workflows/`) runs only on tag creation, not on pushes/PRs:
   `scripts/build_android.sh`, then assembles an APK and attaches it to the same
   release. If the repository secrets `ANDROID_KEYSTORE_BASE64`,
   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`
-  are set it builds a signed release APK; otherwise it builds the debug APK
-  explicitly (`assembleDebug`), never a debug-signed release.
+  are set it builds a signed release APK and attaches it to the release;
+  otherwise it builds the debug APK as a workflow artifact only and skips the
+  Android release asset, so a debug-signed APK is never published. The iOS
+  workflow creates the tag release with the xcframework either way.
 
 Release signing is supplied through `HOMA_KEYSTORE_FILE`, `HOMA_KEYSTORE_PASSWORD`,
 `HOMA_KEY_ALIAS` and `HOMA_KEY_PASSWORD` env vars (see `android/app/build.gradle.kts`);
