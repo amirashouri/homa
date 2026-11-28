@@ -24,7 +24,7 @@
 <br>
 
 <a href="https://github.com">
-  <img src="https://shields.io" alt="دریافت نسخهٔ اندروید (APK)">
+  <img src="https://img.shields.io/badge/Download-Android%20APK-0a7980?style=for-the-badge&logo=android&logoColor=white" alt="دریافت نسخهٔ اندروید (APK)">
 </a>
 
 </div>
@@ -56,7 +56,7 @@
 
 هما **هیچ‌گونه** اطلاعاتی را جمع‌آوری، ذخیره یا به خارج از گوشی ارسال نمی‌کند. متن پیامک‌ها و قوانین فیلتر شما تنها در حافظهٔ داخلی گوشی و در یک فایل تنظیمات محلی (`homa_rules.json`) نگهداری می‌شوند.
 
-<div align="left">
+<div align="right">
 
 | بخش | وضعیت |
 | :--- | :---: |
