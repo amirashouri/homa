@@ -122,6 +122,9 @@
     <string name="remove_recipient">Remove recipient</string>
     <string name="search_contacts">Search contacts or enter a number</string>
     <string name="no_contacts_found">No contacts found</string>
+    <string name="contacts_permission_title">Contacts access is off</string>
+    <string name="contacts_permission_body">Allow contact access to pick recipients by name. You can still type a phone number.</string>
+    <string name="contacts_permission_grant">Allow contacts</string>
     <string name="send_to_number">Send to %1$s</string>
     <string name="emoji_picker">Emoji</string>
     <string name="message_info">Message info</string>

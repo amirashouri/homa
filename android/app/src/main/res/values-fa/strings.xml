@@ -121,6 +121,9 @@
     <string name="remove_recipient">حذف گیرنده</string>
     <string name="search_contacts">جستجوی مخاطب یا وارد کردن شماره</string>
     <string name="no_contacts_found">مخاطبی پیدا نشد</string>
+    <string name="contacts_permission_title">دسترسی به مخاطبان بسته است</string>
+    <string name="contacts_permission_body">برای انتخاب گیرنده با نام، به مخاطبان دسترسی بدهید. همچنان می‌توانید شماره را دستی وارد کنید.</string>
+    <string name="contacts_permission_grant">اجازه به مخاطبان</string>
     <string name="send_to_number">ارسال به %1$s</string>
     <string name="emoji_picker">ایموجی</string>
     <string name="message_info">اطلاعات پیام</string>

@@ -15,6 +15,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
@@ -40,6 +41,10 @@ class NewMessageViewModel(
     private val _loaded = MutableStateFlow(false)
     private val _subscriptionId = MutableStateFlow<Int?>(null)
 
+    /** Bumped when the contacts permission is granted, so the search reruns
+     *  even though the query itself did not change. */
+    private val _contactsRevision = MutableStateFlow(0)
+
     val query: StateFlow<String> = _query
     val selected: StateFlow<List<ContactEntry>> = _selected
     val body: StateFlow<String> = _body
@@ -49,7 +54,7 @@ class NewMessageViewModel(
      *  flash "no contacts found" while the first read is still in flight. */
     val loaded: StateFlow<Boolean> = _loaded
 
-    val results: StateFlow<List<ContactEntry>> = _query
+    val results: StateFlow<List<ContactEntry>> = combine(_query, _contactsRevision) { query, _ -> query }
         // The page opens on the unfiltered list; debouncing that first query
         // only delays the rows the page slides in with. Typing stays debounced.
         .debounce { if (it.isEmpty()) 0L else TYPING_DEBOUNCE_MS }
@@ -79,6 +84,11 @@ class NewMessageViewModel(
 
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    /** Forces a new contact lookup, e.g. right after READ_CONTACTS is granted. */
+    fun refreshContacts() {
+        _contactsRevision.value += 1
     }
 
     fun addContact(entry: ContactEntry) {
