@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,6 +82,7 @@ fun NewMessageScreen(
 
     val selected by viewModel.selected.collectAsState()
     val results by viewModel.results.collectAsState()
+    val loaded by viewModel.loaded.collectAsState()
     val query by viewModel.query.collectAsState()
     val body by viewModel.body.collectAsState()
     val sending by viewModel.sending.collectAsState()
@@ -166,12 +170,13 @@ fun NewMessageScreen(
             ) {
                 if (typedNumber != null) {
                     item(contentType = "typed-number") {
-                        ListItem(
-                            leadingContent = {
+                        RecipientRow(onClick = { viewModel.addTypedNumber() }) {
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Icon(Icons.Default.Add, contentDescription = null)
-                            },
-                            modifier = Modifier.clickable { viewModel.addTypedNumber() },
-                        ) {
+                            }
                             Column {
                                 Text(stringResource(R.string.send_to_number, typedNumber))
                                 Text(
@@ -193,7 +198,7 @@ fun NewMessageScreen(
                         onClick = { viewModel.addContact(contact) },
                     )
                 }
-                if (results.isEmpty() && typedNumber == null) {
+                if (loaded && results.isEmpty() && typedNumber == null) {
                     item {
                         Text(
                             stringResource(R.string.no_contacts_found),
@@ -230,18 +235,14 @@ private fun ContactRow(
     contact: ContactEntry,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        leadingContent = {
-            ContactAvatar(
-                address = contact.number,
-                label = contact.name,
-                size = 40.dp,
-            )
-        },
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
+    RecipientRow(onClick = onClick) {
+        ContactAvatar(
+            address = contact.number,
+            label = contact.name,
+            size = 40.dp,
+        )
         Column {
-            Text(contact.name)
+            Text(contact.name, style = MaterialTheme.typography.bodyLarge)
             if (contact.name != contact.number) {
                 Text(
                     contact.number,
@@ -251,4 +252,29 @@ private fun ContactRow(
             }
         }
     }
+}
+
+/**
+ * One pickable recipient: a plain row rather than a Material `ListItem`. The
+ * list is composed while the page is still sliding in, and the first use of
+ * `ListItem` (its interaction source, colors, shapes and elevation) has to load
+ * and compile a lot of Material code on the main thread, which froze that
+ * slide for a few hundred milliseconds. The row is built like the conversation
+ * rows are, so it also lines up with them.
+ */
+@Composable
+private fun RecipientRow(
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,21 +37,32 @@ class NewMessageViewModel(
         initialBody.ifBlank { DraftStore.load(app, DRAFT_KEY) }
     )
     private val _sending = MutableStateFlow(false)
+    private val _loaded = MutableStateFlow(false)
+    private val _subscriptionId = MutableStateFlow<Int?>(null)
 
     val query: StateFlow<String> = _query
     val selected: StateFlow<List<ContactEntry>> = _selected
     val body: StateFlow<String> = _body
     val sending: StateFlow<Boolean> = _sending
 
+    /** Whether the contact provider has been read once, so the page does not
+     *  flash "no contacts found" while the first read is still in flight. */
+    val loaded: StateFlow<Boolean> = _loaded
+
     val results: StateFlow<List<ContactEntry>> = _query
-        .debounce(150)
+        // The page opens on the unfiltered list; debouncing that first query
+        // only delays the rows the page slides in with. Typing stays debounced.
+        .debounce { if (it.isEmpty()) 0L else TYPING_DEBOUNCE_MS }
         .mapLatest { ContactPicker.search(app, it) }
+        .onEach { _loaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val subscriptionId: Int? = SimUtils.defaultSubscriptionId(app)
-
     init {
+        // The screen is composed as part of the page transition, so anything
+        // that talks to the contacts or telephony providers has to stay off the
+        // main thread: a cold subscription lookup there stalls the animation.
         viewModelScope.launch(Dispatchers.IO) {
+            _subscriptionId.value = SimUtils.defaultSubscriptionId(app)
             val entries = initialAddresses
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
@@ -99,6 +111,7 @@ class NewMessageViewModel(
         _sending.value = true
         viewModelScope.launch {
             try {
+                val subscriptionId = _subscriptionId.value
                 withContext(Dispatchers.IO) {
                     targets.forEach { target ->
                         repository.send(target.number, text, subscriptionId)
@@ -114,5 +127,8 @@ class NewMessageViewModel(
 
     private companion object {
         const val DRAFT_KEY = "__new_message__"
+
+        /** How long a keystroke waits before the contact search runs. */
+        const val TYPING_DEBOUNCE_MS = 150L
     }
 }
