@@ -28,11 +28,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,10 @@ fun MessageBubble(
     }
     val shape = RoundedCornerShape(16.dp)
     val timeText = remember(message.timestamp) { Formatters.time(message.timestamp) }
+    // Persian bodies line up on the visual right and English ones on the visual
+    // left, whatever the app's layout direction is. Without this a multilingual
+    // message in an English UI was laid out right-to-left but aligned left.
+    val bodyRtl = remember(message.body) { isRtlParagraph(message.body) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -97,6 +103,11 @@ fun MessageBubble(
                     onLongClickLabel = stringResource(R.string.message_actions),
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = if (bodyRtl) {
+                AbsoluteAlignment.Right
+            } else {
+                AbsoluteAlignment.Left
+            },
         ) {
             if (message.isSpam) {
                 Text(
@@ -112,10 +123,14 @@ fun MessageBubble(
                     // A Persian message reads right to left inside its bubble even
                     // when the app itself is in English; the bubble keeps its side.
                     textDirection = TextDirection.Content,
+                    // `TextDirection` orders the glyphs; alignment is separate and
+                    // defaults to the layout direction, which left a Persian bubble
+                    // ragged on the right in an English UI.
+                    textAlign = if (bodyRtl) TextAlign.Right else TextAlign.Left,
                 ),
             )
             Row(
-                modifier = Modifier.align(Alignment.End),
+                modifier = Modifier.align(AbsoluteAlignment.Right),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (message.starred) {
@@ -194,4 +209,23 @@ private fun StatusIcon(status: String, tint: Color, onClick: () -> Unit) {
             tint = tint,
         )
     }
+}
+
+/**
+ * Whether the paragraph's first strong character is right-to-left.
+ *
+ * This mirrors the platform's paragraph-direction resolution for
+ * [TextDirection.Content]: digits, emoji and punctuation are neutral, so a
+ * message that opens with them still follows its first real letter. Latin
+ * text (including URLs) counts as left-to-right.
+ */
+internal fun isRtlParagraph(text: String): Boolean {
+    for (char in text) {
+        when (Character.getDirectionality(char)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+        }
+    }
+    return false
 }

@@ -16,6 +16,7 @@ import com.homa.sms.data.MessageStatus
 import com.homa.sms.ui.startsAtRightEdge
 import com.homa.sms.ui.textLayoutResult
 import com.homa.sms.ui.theme.HomaTheme
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,5 +121,50 @@ class MessageBubbleTest {
         val message = compose.onNodeWithText(body).getUnclippedBoundsInRoot()
         // The mirrored layout must not move the user's own bubble to the left.
         assertTrue(root.right - message.right < 20.dp)
+    }
+
+    @Test
+    fun `short persian sent body sits against the bubble's right edge`() {
+        val body = "سلام"
+        compose.setContent {
+            HomaTheme(dynamicColor = false) {
+                MessageBubble(
+                    message = MessageEntity(
+                        id = 4,
+                        threadId = 3,
+                        address = "+989120000004",
+                        body = body,
+                        timestamp = 1_700_000_000_000L,
+                        isSpam = false,
+                        incoming = false,
+                        status = MessageStatus.SENT,
+                    ),
+                    showTimestamp = true,
+                    highlightedQuery = "",
+                    selected = false,
+                    // Wider than the short body, so only alignment puts the text
+                    // at the bubble's trailing edge instead of its leading one.
+                    simLabel = "SIM 1 primary line",
+                    onClick = {},
+                    onLongClick = {},
+                    onStatusClick = {},
+                )
+            }
+        }
+
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val message = compose.onNodeWithText(body).getUnclippedBoundsInRoot()
+        // 12dp bubble padding is the only gap; without the fix the text started
+        // at the bubble's left edge, far from the timestamp below it.
+        assertTrue(root.right - message.right < 20.dp)
+    }
+
+    @Test
+    fun `paragraph direction follows the first strong character`() {
+        assertTrue(isRtlParagraph("پیام آزمایشی"))
+        assertTrue(isRtlParagraph("۱۲۳ سلام"))
+        assertFalse(isRtlParagraph("Hello"))
+        assertFalse(isRtlParagraph("123 hello"))
+        assertFalse(isRtlParagraph("۱۲۳"))
     }
 }
