@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 import com.homa.sms.data.ConfigPaths
+import com.homa.sms.ui.rules.ruleMatchKindLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,8 +53,9 @@ import uniffi.homa_core.explainSms
 
 /**
  * On-device filter sandbox (7.6.7), mirroring the iOS TestFilterView but also
- * reporting which rule decided the verdict. Evaluation goes through the same
- * Rust `explain_sms` used by the receive path, so results always match.
+ * reporting which rule decided the verdict. Evaluation goes through Rust
+ * `explain_sms`, which runs the same rule chain as the receive path, so results
+ * match what the app actually did with a message.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -207,7 +209,7 @@ private fun ResultCard(result: FilterExplanation) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.sandbox_matched_rule, ruleKindLabel(result.kind)),
+                stringResource(R.string.sandbox_matched_rule, ruleMatchKindLabel(result.kind)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = content,
             )
@@ -234,15 +236,3 @@ private fun ResultCard(result: FilterExplanation) {
         }
     }
 }
-
-@Composable
-private fun ruleKindLabel(kind: RuleMatchKind): String = stringResource(
-    when (kind) {
-        RuleMatchKind.WHITELIST_SENDER -> R.string.sandbox_kind_whitelist_sender
-        RuleMatchKind.WHITELIST_CONTENT -> R.string.sandbox_kind_whitelist_content
-        RuleMatchKind.BLOCK_ALL_NAMED_SENDERS -> R.string.sandbox_kind_named_senders
-        RuleMatchKind.BLACKLIST_SENDER -> R.string.sandbox_kind_blacklist_sender
-        RuleMatchKind.BLACKLIST_CONTENT -> R.string.sandbox_kind_blacklist_content
-        RuleMatchKind.FALLBACK -> R.string.sandbox_kind_fallback
-    },
-)

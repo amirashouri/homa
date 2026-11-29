@@ -64,6 +64,17 @@
     <string name="unpin">برداشتن سنجاق</string>
     <string name="move_to_spam">انتقال به اسپم</string>
     <string name="not_spam">اسپم نیست</string>
+    <string name="spam_blocked_title">مسدود شده توسط قوانین شما</string>
+    <string name="spam_in_spam_title">در پوشهٔ اسپم</string>
+    <string name="spam_blocked_body">آخرین پیام مطابق این مورد بود: %1$s</string>
+    <string name="spam_allowed_body">قوانین فعلی آخرین پیام را مجاز می‌دانند. ممکن است این گفتگو به‌صورت دستی به اسپم منتقل شده یا پیش از تغییر قوانین فیلتر شده باشد.</string>
+    <string name="spam_saved_contact_body">پیام مخاطبان ذخیره‌شده همیشه مجاز است. این گفتگو به‌صورت دستی به اسپم منتقل شده است.</string>
+    <string name="spam_explanation_unavailable">این گفتگو در پوشهٔ اسپم است.</string>
+    <string name="spam_contacts_note">مخاطبان ذخیره‌شده همیشه مجاز هستند.</string>
+    <string name="edit_rule">ویرایش قانون</string>
+    <string name="delete_rule">حذف قانون</string>
+    <string name="spam_rule_saved">قانون به‌روزرسانی و پیام‌ها دوباره ارزیابی شدند</string>
+    <string name="spam_rule_deleted">قانون حذف و پیام‌ها دوباره ارزیابی شدند</string>
     <string name="mark_as_spam">علامت‌گذاری به‌عنوان اسپم</string>
     <string name="block_sender">مسدود کردن فرستنده</string>
     <string name="delete_all_spam">حذف همه اسپم‌ها</string>

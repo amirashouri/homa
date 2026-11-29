@@ -64,6 +64,17 @@
     <string name="unpin">Unpin</string>
     <string name="move_to_spam">Move to Spam</string>
     <string name="not_spam">Not spam</string>
+    <string name="spam_blocked_title">Blocked by your rules</string>
+    <string name="spam_in_spam_title">In Spam</string>
+    <string name="spam_blocked_body">Latest message matched: %1$s</string>
+    <string name="spam_allowed_body">Current rules allow the latest message. It may have been moved to Spam manually or filtered before a rule change.</string>
+    <string name="spam_saved_contact_body">Messages from saved contacts always pass. This conversation was moved to Spam manually.</string>
+    <string name="spam_explanation_unavailable">This conversation is in Spam.</string>
+    <string name="spam_contacts_note">Saved contacts always pass.</string>
+    <string name="edit_rule">Edit rule</string>
+    <string name="delete_rule">Delete rule</string>
+    <string name="spam_rule_saved">Rule updated and messages re-evaluated</string>
+    <string name="spam_rule_deleted">Rule deleted and messages re-evaluated</string>
     <string name="mark_as_spam">Mark as spam</string>
     <string name="block_sender">Block sender</string>
     <string name="delete_all_spam">Delete all spam</string>

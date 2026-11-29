@@ -98,6 +98,7 @@ import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.SmsEncoding
 import com.homa.sms.util.SmsSegmenter
@@ -138,6 +139,8 @@ fun ThreadScreen(
     val scheduled by viewModel.scheduled.collectAsState()
     val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
     val failedMessage by viewModel.failedMessage.collectAsState()
+    val spamExplanation by viewModel.spamExplanation.collectAsState()
+    val spamRuleEditor by viewModel.spamRuleEditor.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -147,6 +150,8 @@ fun ThreadScreen(
     val messageDeletedLabel = stringResource(R.string.message_deleted)
     val movedSpamLabel = stringResource(R.string.conversation_moved_spam)
     val movedInboxLabel = stringResource(R.string.conversation_moved_inbox)
+    val spamRuleSavedLabel = stringResource(R.string.spam_rule_saved)
+    val spamRuleDeletedLabel = stringResource(R.string.spam_rule_deleted)
 
     var draft by remember { mutableStateOf("") }
     var draftInitialized by remember { mutableStateOf(false) }
@@ -452,6 +457,24 @@ fun ThreadScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            if (isSpam && !selectionMode) {
+                SpamExplanationCard(
+                    state = spamExplanation,
+                    onEditRule = viewModel::requestEditSpamRule,
+                    onDeleteRule = {
+                        viewModel.deleteSpamRule {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(spamRuleDeletedLabel)
+                            }
+                        }
+                    },
+                    onNotSpam = {
+                        viewModel.notSpam()
+                        showUndo(movedInboxLabel) { viewModel.moveToSpam(true) }
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
@@ -706,6 +729,20 @@ fun ThreadScreen(
             onRetry = {
                 viewModel.retry(message)
                 detailsMessage = null
+            },
+        )
+    }
+
+    spamRuleEditor?.let { request ->
+        RuleEditorDialog(
+            target = request.target,
+            existing = request.existing,
+            initial = request.item,
+            onDismiss = viewModel::dismissSpamRuleEditor,
+            onConfirm = { pattern, matchType ->
+                viewModel.saveSpamRule(pattern, matchType) {
+                    scope.launch { snackbarHostState.showSnackbar(spamRuleSavedLabel) }
+                }
             },
         )
     }

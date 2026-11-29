@@ -208,6 +208,11 @@ class MessageRepository(private val context: Context) {
         }
     }
 
+    /** Newest received message, used to explain why a thread is in Spam. */
+    suspend fun latestIncoming(address: String): MessageEntity? = withContext(Dispatchers.IO) {
+        dao.latestIncoming(address)
+    }
+
     suspend fun setSpamForAddress(address: String, isSpam: Boolean) = withContext(Dispatchers.IO) {
         dao.setSpamForAddress(address, isSpam)
         if (isSpam) {

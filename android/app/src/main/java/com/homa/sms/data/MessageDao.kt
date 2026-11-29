@@ -209,6 +209,17 @@ interface MessageDao {
     )
     suspend fun recentForAddress(address: String, limit: Int): List<MessageEntity>
 
+    /**
+     * The newest received message for a conversation. The spam explanation card
+     * evaluates this message instead of an outgoing reply, which would not be
+     * the one the rules sorted.
+     */
+    @Query(
+        "SELECT * FROM messages WHERE address = :address AND incoming = 1 " +
+            "ORDER BY timestamp DESC, id DESC LIMIT 1"
+    )
+    suspend fun latestIncoming(address: String): MessageEntity?
+
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isSpam = 0")
     suspend fun unreadInboxCount(): Int
 

@@ -7,14 +7,22 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageRepository
+import com.homa.sms.data.MessageSync
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.ScheduledMessageEntity
 import com.homa.sms.data.ThreadEntity
+import com.homa.sms.ui.rules.EditableRule
+import com.homa.sms.ui.rules.deleteRule
+import com.homa.sms.ui.rules.findRule
+import com.homa.sms.ui.rules.updateRule
+import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.SimInfo
 import com.homa.sms.util.SimUtils
 import com.homa.sms.SmsScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -22,14 +30,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.homa_core.SenderMatchType
 import uniffi.homa_core.SenderRule
+import uniffi.homa_core.explainSms
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -75,6 +86,15 @@ class ThreadViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Why the newest received message sits in Spam, if the rules can say. */
+    private val _spamExplanation = MutableStateFlow<SpamExplanationState?>(null)
+    val spamExplanation: StateFlow<SpamExplanationState?> = _spamExplanation
+
+    /** A rule opened from the explanation card, shown through [RuleEditorDialog]. */
+    private val _spamRuleEditor = MutableStateFlow<EditableRule?>(null)
+    val spamRuleEditor: StateFlow<EditableRule?> = _spamRuleEditor
+    private var spamExplanationJob: Job? = null
+
     /** Latest outgoing message that failed, for the retry banner. */
     val failedMessage: StateFlow<MessageEntity?> = _recipient
         .flatMapLatest { address ->
@@ -119,6 +139,17 @@ class ThreadViewModel(
                 // Capture the unread boundary before opening marks everything read.
                 _firstUnreadTimestamp.value = repository.firstUnreadTimestamp(_recipient.value)
                 repository.markRead(_recipient.value)
+            }
+        }
+        viewModelScope.launch {
+            isSpam.collect { spam ->
+                if (spam) {
+                    refreshSpamExplanation()
+                } else {
+                    spamExplanationJob?.cancel()
+                    _spamExplanation.value = null
+                    _spamRuleEditor.value = null
+                }
             }
         }
     }
@@ -281,6 +312,110 @@ class ThreadViewModel(
             repository.unspam(address)
             addSenderRule(address, whitelist = true)
             removeSenderRule(address, whitelist = false)
+        }
+    }
+
+    /**
+     * Recomputes the explanation for the newest received message.
+     *
+     * Contacts are checked first because the engine intentionally never sees
+     * them; showing a rule for a contact would imply the rule blocked a message
+     * the app always allows.
+     */
+    private fun refreshSpamExplanation() {
+        spamExplanationJob?.cancel()
+        val address = _recipient.value
+        if (address.isBlank()) {
+            _spamExplanation.value = null
+            return
+        }
+        spamExplanationJob = viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) {
+                val savedContact = runCatching {
+                    ContactUtils.isSavedContact(app, address)
+                }.getOrDefault(false)
+                if (savedContact) {
+                    SpamExplanationState(explanation = null, savedContact = true)
+                } else {
+                    val latest = repository.latestIncoming(address)
+                    val explanation = latest?.let { message ->
+                        runCatching {
+                            explainSms(
+                                ConfigPaths.configPath(app),
+                                message.address,
+                                message.body,
+                            )
+                        }.getOrNull()
+                    }
+                    SpamExplanationState(explanation = explanation)
+                }
+            }
+            // The user may have opened another conversation while this ran.
+            if (_recipient.value == address) _spamExplanation.value = state
+        }
+    }
+
+    fun requestEditSpamRule() {
+        val explanation = _spamExplanation.value?.explanation ?: return
+        viewModelScope.launch {
+            val config = withContext(Dispatchers.IO) {
+                runCatching { rules.load() }.getOrNull()
+            } ?: return@launch
+            _spamRuleEditor.value = config.findRule(explanation)
+        }
+    }
+
+    fun dismissSpamRuleEditor() {
+        _spamRuleEditor.value = null
+    }
+
+    /** Applies an edited rule, then re-runs the rules over stored messages. */
+    fun saveSpamRule(
+        pattern: String,
+        matchType: SenderMatchType,
+        onSaved: () -> Unit = {},
+    ) {
+        val request = _spamRuleEditor.value ?: return
+        _spamRuleEditor.value = null
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = rules.load()
+                    rules.save(
+                        config.updateRule(
+                            request.target,
+                            request.item.index,
+                            pattern,
+                            matchType,
+                        ),
+                    )
+                }.isSuccess
+            }
+            if (saved) {
+                MessageSync.requestSync(app)
+                refreshSpamExplanation()
+                onSaved()
+            }
+        }
+    }
+
+    /** Removes the rule that decided the verdict and re-evaluates history. */
+    fun deleteSpamRule(onDeleted: () -> Unit = {}) {
+        val explanation = _spamExplanation.value?.explanation ?: return
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = rules.load()
+                    val rule = config.findRule(explanation) ?: return@runCatching false
+                    rules.save(config.deleteRule(rule.target, rule.item.index))
+                    true
+                }.getOrDefault(false)
+            }
+            if (deleted) {
+                MessageSync.requestSync(app)
+                refreshSpamExplanation()
+                onDeleted()
+            }
         }
     }
 

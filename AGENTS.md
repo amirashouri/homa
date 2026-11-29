@@ -87,7 +87,7 @@ android/                   Kotlin + Jetpack Compose app (com.homa.sms)
       newmessage/          contact picker + multi-recipient compose screen
       rules/               filter-rule editor and add-rule dialog
       common/              date/Jalali formatting, avatars, day headers
-      theme/               Color tokens + Theme (Material You dynamic color)
+      theme/               Color tokens + Theme (brand palette, opt-in dynamic color)
       HomaApp.kt           navigation host
     util/                  Contacts, SIMs, SMS sender/encoding, notifications
     widget/                UnreadWidgetProvider + Room-only unread count
@@ -210,6 +210,7 @@ Toolchain notes:
 | Android receive path | `SmsReceiver.kt` |
 | MMS unsupported notice | `MmsReceiver.kt`, `util/Notifications.kt` |
 | Thread actions / menus | `ui/thread/ThreadScreen.kt`, `ui/thread/ThreadMenus.kt` |
+| Spam explanation card | `ui/thread/SpamExplanationCard.kt`, `ui/thread/ThreadViewModel.kt` |
 | Thread composer, drafts, scheduling | `ui/thread/ThreadScreen.kt`, `data/DraftStore.kt`, `SmsScheduler.kt` |
 | Contact picker / new message | `ui/newmessage/NewMessageScreen.kt`, `util/ContactPicker.kt` |
 | Dual SIM / SMS sending | `util/SimUtils.kt`, `util/SmsSender.kt`, `data/MessageRepository.kt` |
@@ -241,8 +242,9 @@ Toolchain notes:
 ## Gotchas
 
 - Android UI uses Material 3 components and color roles directly. Do not add
-  wrappers like `HomaButton` or custom palettes outside `ui/theme/Color.kt`;
-  dynamic color is enabled on Android 12+.
+  wrappers like `HomaButton` or custom palettes outside `ui/theme/Color.kt`.
+  The default palette is the Homa turquoise from the launcher icon; Android 12+
+  wallpaper (Material You) colors are opt-in via Settings → Appearance.
 - Compose resolves an unset `TextStyle.textDirection` to the app's layout
   direction, not to the text's own script. Anything that shows user-written
   Persian must ask for `TextDirection.Content` (or `ContentOrRtl`/`ContentOrLtr`),
@@ -299,10 +301,10 @@ Toolchain notes:
 - **Drafts are SharedPreferences, not Room.** `DraftStore` keys by recipient
   address; sending clears the entry.
 - **Appearance and retention settings are SharedPreferences too** (`SettingsStore`).
-  Theme is applied in `MainActivity`, font scale and reading direction in
-  `HomaApp`, list density in the conversation lists. Retention pruning deletes
-  provider rows first (provider is source of truth) then Room, and runs from
-  `HomaApplication.onCreate`.
+  Theme is applied in `MainActivity` together with the opt-in wallpaper-colour
+  palette, font scale and reading direction in `HomaApp`, list density in the
+  conversation lists. Retention pruning deletes provider rows first (provider is
+  source of truth) then Room, and runs from `HomaApplication.onCreate`.
 - **Rule import never trusts a file.** `import_rules_json` rejects newer bundle
   versions, wildcard-only templates and empty sender patterns; merging dedupes
   after normalization. Rule editing in the app validates before saving.
