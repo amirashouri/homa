@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,9 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.homa.sms.R
+import com.homa.sms.ui.common.SectionHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -198,37 +200,36 @@ fun FilterRulesScreen(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.block_named))
-                        Text(
-                            stringResource(R.string.block_named_summary),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            // Plain list row with a switch, the same pattern as the settings
+            // page instead of a one-item card.
+            ListItem(
+                content = { Text(stringResource(R.string.block_named)) },
+                supportingContent = {
+                    Text(stringResource(R.string.block_named_summary))
+                },
+                trailingContent = {
                     Switch(
                         checked = config.blockAllNamedSenders,
-                        onCheckedChange = viewModel::setBlockAllNamedSenders,
+                        onCheckedChange = null,
                     )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.rule_priority_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                },
+                modifier = Modifier.toggleable(
+                    value = config.blockAllNamedSenders,
+                    onValueChange = viewModel::setBlockAllNamedSenders,
+                    role = Role.Switch,
+                ),
             )
 
-            RuleListCard(
+            Text(
+                stringResource(R.string.rule_priority_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+            )
+
+            RuleListSection(
                 title = stringResource(R.string.whitelist_senders),
                 summary = stringResource(R.string.whitelist_senders_hint),
                 target = RuleTarget.WHITE_SENDER,
@@ -241,7 +242,7 @@ fun FilterRulesScreen(
                 },
             )
 
-            RuleListCard(
+            RuleListSection(
                 title = stringResource(R.string.blacklist_senders),
                 summary = stringResource(R.string.blacklist_senders_hint),
                 target = RuleTarget.BLACK_SENDER,
@@ -254,7 +255,7 @@ fun FilterRulesScreen(
                 },
             )
 
-            RuleListCard(
+            RuleListSection(
                 title = stringResource(R.string.whitelist_content),
                 summary = stringResource(R.string.whitelist_content_hint),
                 target = RuleTarget.WHITE_CONTENT,
@@ -267,7 +268,7 @@ fun FilterRulesScreen(
                 },
             )
 
-            RuleListCard(
+            RuleListSection(
                 title = stringResource(R.string.blacklist_content),
                 summary = stringResource(R.string.blacklist_content_hint),
                 target = RuleTarget.BLACK_CONTENT,
@@ -280,15 +281,19 @@ fun FilterRulesScreen(
                 },
             )
 
-            Spacer(Modifier.height(12.dp))
             Text(
                 stringResource(R.string.rules_sandbox_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
             )
-            TextButton(onClick = onOpenSandbox) {
+            TextButton(
+                onClick = onOpenSandbox,
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+            ) {
                 Text(stringResource(R.string.open_filter_sandbox))
             }
+            Spacer(Modifier.height(16.dp))
         }
     }
 
@@ -349,7 +354,7 @@ fun FilterRulesScreen(
 }
 
 @Composable
-private fun RuleListCard(
+private fun RuleListSection(
     title: String,
     summary: String,
     target: RuleTarget,
@@ -359,46 +364,40 @@ private fun RuleListCard(
     onDelete: (RuleItem) -> Unit,
     onMove: (RuleItem, Int) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onAdd) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = stringResource(
-                            if (target.isSender) R.string.add_sender else R.string.add_template,
-                        ),
-                    )
-                }
-            }
-            if (items.isEmpty()) {
-                Text(
-                    "—",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    SectionHeader(
+        title = title,
+        supporting = summary,
+        trailing = {
+            IconButton(onClick = onAdd) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = stringResource(
+                        if (target.isSender) R.string.add_sender else R.string.add_template,
+                    ),
                 )
             }
-            items.forEach { item ->
-                RuleRow(
-                    item = item,
-                    canMoveUp = item.index > 0,
-                    canMoveDown = item.index < items.lastIndex,
-                    onEdit = { onEdit(item) },
-                    onDelete = { onDelete(item) },
-                    onMove = { delta -> onMove(item, delta) },
-                )
+        },
+    )
+    if (items.isEmpty()) {
+        Text(
+            "—",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp),
+        )
+    } else {
+        items.forEachIndexed { index, item ->
+            RuleRow(
+                item = item,
+                canMoveUp = item.index > 0,
+                canMoveDown = item.index < items.lastIndex,
+                onEdit = { onEdit(item) },
+                onDelete = { onDelete(item) },
+                onMove = { delta -> onMove(item, delta) },
+            )
+            // Dividers only between rows: a trailing line would sit on the
+            // section edge and read as a clipped border.
+            if (index != items.lastIndex) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -417,6 +416,7 @@ private fun RuleRow(
     var menuExpanded by remember { mutableStateOf(false) }
     val matchType = item.matchType
     ListItem(
+        modifier = Modifier.fillMaxWidth(),
         content = { Text(item.text) },
         supportingContent = if (matchType != null) {
             { Text(matchTypeLabel(matchType)) }

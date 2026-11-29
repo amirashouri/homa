@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
+import com.homa.sms.ui.common.SectionHeader
 
 private const val SOURCE_URL = "https://github.com/amirashouri/homa"
 private const val LICENSE_URL = "https://github.com/amirashouri/homa/blob/main/LICENSE"
@@ -106,7 +107,7 @@ fun AboutScreen(onBack: () -> Unit) {
             )
 
             Spacer(Modifier.height(20.dp))
-            SettingsSectionHeader(stringResource(R.string.about_privacy_section))
+            SectionHeader(stringResource(R.string.about_privacy_section))
             Text(
                 stringResource(R.string.about_privacy_body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -121,7 +122,7 @@ fun AboutScreen(onBack: () -> Unit) {
             )
 
             Spacer(Modifier.height(12.dp))
-            SettingsSectionHeader(stringResource(R.string.about_legal))
+            SectionHeader(stringResource(R.string.about_legal))
             SettingsRow(
                 title = stringResource(R.string.about_source),
                 summary = SOURCE_URL,

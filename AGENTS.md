@@ -121,6 +121,12 @@ Rules are templates, not raw regex: `*` is the only wildcard. Each literal
 segment is `regex::escape`d and joined with `.*`. Content rules compile into a
 `RegexSet` for a single linear pass.
 
+The core caches the parsed rules and compiled `RegexSet`s per rules file, keyed
+by size/mtime; `save_config` drops that entry so an edit applies immediately.
+`evaluate_sms_batch` runs the same chain for a list of messages in one FFI call:
+the Android provider import classifies thousands of messages, and the JNA
+binding makes one call per message more expensive than the filtering itself.
+
 `explain_sms` runs the same chain and returns the deciding step plus the matched
 rule, which backs the Android filter sandbox. `export_rules_json` /
 `import_rules_json` / `merge_configs` implement the versioned rule backup used

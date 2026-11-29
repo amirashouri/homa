@@ -54,6 +54,7 @@ import com.homa.sms.data.LayoutMode
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
 import com.homa.sms.data.ThemeMode
+import com.homa.sms.ui.common.SectionHeader
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.DefaultSms
 
@@ -135,7 +136,7 @@ fun SettingsScreen(
                 )
             }
 
-            SettingsSectionHeader(stringResource(R.string.settings_appearance))
+            SectionHeader(stringResource(R.string.settings_appearance))
             SettingsRow(
                 title = stringResource(R.string.theme),
                 summary = themeLabel(settings),
@@ -163,7 +164,7 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            SettingsSectionHeader(stringResource(R.string.settings_filtering))
+            SectionHeader(stringResource(R.string.settings_filtering))
             SettingsRow(
                 title = stringResource(R.string.filter_rules),
                 summary = stringResource(R.string.filter_rules_summary),
@@ -185,7 +186,7 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            SettingsSectionHeader(stringResource(R.string.settings_permissions))
+            SectionHeader(stringResource(R.string.settings_permissions))
             SettingsRow(
                 title = stringResource(R.string.default_sms_app),
                 summary = stringResource(
@@ -207,7 +208,7 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            SettingsSectionHeader(stringResource(R.string.settings_data))
+            SectionHeader(stringResource(R.string.settings_data))
             SettingsRow(
                 title = stringResource(R.string.backup_retention),
                 summary = stringResource(R.string.backup_retention_summary),
@@ -217,7 +218,7 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            SettingsSectionHeader(stringResource(R.string.settings_about))
+            SectionHeader(stringResource(R.string.settings_about))
             SettingsRow(
                 title = stringResource(R.string.about_privacy),
                 summary = stringResource(R.string.about_privacy_summary),
