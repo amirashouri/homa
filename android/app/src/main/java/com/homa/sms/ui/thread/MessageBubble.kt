@@ -69,7 +69,15 @@ fun MessageBubble(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+        // Sent messages stay on the visual right and received ones on the
+        // visual left in every layout direction. Arrangement.End would flip
+        // them in a mirrored Persian layout, putting the user's own messages
+        // on the left.
+        horizontalArrangement = if (outgoing) {
+            Arrangement.Absolute.Right
+        } else {
+            Arrangement.Absolute.Left
+        },
     ) {
         Column(
             modifier = Modifier

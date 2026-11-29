@@ -1,9 +1,15 @@
 package com.homa.sms.ui.thread
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageStatus
@@ -80,5 +86,39 @@ class MessageBubbleTest {
         }
 
         assertTrue(compose.onNodeWithText(body).textLayoutResult().startsAtRightEdge())
+    }
+
+    @Test
+    fun `sent message stays on the right in a right-to-left layout`() {
+        val body = "پیام آزمایشی"
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                HomaTheme(dynamicColor = false) {
+                    MessageBubble(
+                        message = MessageEntity(
+                            id = 3,
+                            threadId = 3,
+                            address = "+989120000003",
+                            body = body,
+                            timestamp = 1_700_000_000_000L,
+                            isSpam = false,
+                            incoming = false,
+                            status = MessageStatus.SENT,
+                        ),
+                        showTimestamp = true,
+                        highlightedQuery = "",
+                        selected = false,
+                        onClick = {},
+                        onLongClick = {},
+                        onStatusClick = {},
+                    )
+                }
+            }
+        }
+
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val message = compose.onNodeWithText(body).getUnclippedBoundsInRoot()
+        // The mirrored layout must not move the user's own bubble to the left.
+        assertTrue(root.right - message.right < 20.dp)
     }
 }
