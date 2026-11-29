@@ -228,7 +228,13 @@ fun UnderlinedTextField(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxWidth()
                             .padding(vertical = 12.dp),
+                        // See the composer above: the decoration box is measured with
+                        // minWidth = 0, so without filling the width an empty
+                        // right-to-left paragraph collapses and puts the caret in the
+                        // middle of the field instead of against its right edge.
+                        propagateMinConstraints = true,
                     ) {
                         if (state.text.isEmpty() && placeholder != null) {
                             Text(
