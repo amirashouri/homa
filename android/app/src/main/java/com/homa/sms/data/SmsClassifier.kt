@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.homa.sms.util.ContactUtils
 import uniffi.homa_core.FilterVerdict
+import uniffi.homa_core.SmsInput
 import uniffi.homa_core.evaluateSms
+import uniffi.homa_core.evaluateSmsBatch
 
 /**
  * Single place where Homa decides whether an SMS is junk.
@@ -17,7 +19,9 @@ import uniffi.homa_core.evaluateSms
  * 3. Any failure fails open (`ALLOW`) so a legitimate message is never lost.
  *
  * Verdicts and contact lookups are memoized for the instance lifetime, which
- * keeps a one-off history import or rescan cheap.
+ * keeps a one-off history import or rescan cheap. The import also classifies in
+ * batches: the UniFFI binding goes through JNA, and one call per message cost
+ * more than the filtering itself on a first-run import of several thousand.
  */
 class SmsClassifier(context: Context) {
 
@@ -34,31 +38,78 @@ class SmsClassifier(context: Context) {
     fun verdict(sender: String, body: String): FilterVerdict {
         if (isSavedContact(sender)) return FilterVerdict.ALLOW
 
-        val key = "$sender\u0000$body"
+        val key = cacheKey(sender, body)
         verdictCache[key]?.let { cached ->
             return if (cached) FilterVerdict.JUNK else FilterVerdict.ALLOW
         }
         val verdict = try {
             evaluateSms(configPath, sender, body)
         } catch (t: Throwable) {
-            // Fail open, but say so: a missing native library, a checksum
-            // mismatch or an unreadable rules file would otherwise disable
-            // filtering for every message without a trace.
-            if (!failureLogged) {
-                failureLogged = true
-                Log.e(
-                    TAG,
-                    "Filter evaluation failed; allowing messages. config=$configPath " +
-                        "exists=${ConfigPaths.configFile(appContext).exists()}",
-                    t,
-                )
-            }
+            logFailure(t)
             FilterVerdict.ALLOW
         }
-        if (verdictCache.size < MAX_CACHE_ENTRIES) {
-            verdictCache[key] = verdict == FilterVerdict.JUNK
-        }
+        cacheVerdict(key, verdict)
         return verdict
+    }
+
+    /**
+     * Classifies a batch of messages, crossing into the Rust core once per
+     * chunk instead of once per message. Contacts are still resolved and
+     * cached per sender, and a core failure fails open for the whole chunk.
+     */
+    fun verdicts(messages: List<Pair<String, String>>): List<FilterVerdict> {
+        val results = arrayOfNulls<FilterVerdict>(messages.size)
+        val queries = LinkedHashMap<String, SmsInput>()
+        val indicesByKey = LinkedHashMap<String, MutableList<Int>>()
+
+        messages.forEachIndexed { index, (sender, body) ->
+            if (isSavedContact(sender)) {
+                results[index] = FilterVerdict.ALLOW
+                return@forEachIndexed
+            }
+            val key = cacheKey(sender, body)
+            val cached = verdictCache[key]
+            if (cached != null) {
+                results[index] = if (cached) FilterVerdict.JUNK else FilterVerdict.ALLOW
+                return@forEachIndexed
+            }
+            if (queries.size >= MAX_BATCH_SIZE && !queries.containsKey(key)) {
+                classifyBatch(queries, indicesByKey, results)
+                queries.clear()
+                indicesByKey.clear()
+            }
+            queries.getOrPut(key) { SmsInput(sender, body) }
+            indicesByKey.getOrPut(key) { mutableListOf() } += index
+        }
+        classifyBatch(queries, indicesByKey, results)
+
+        return results.map { it ?: FilterVerdict.ALLOW }
+    }
+
+    private fun classifyBatch(
+        queries: Map<String, SmsInput>,
+        indicesByKey: Map<String, List<Int>>,
+        results: Array<FilterVerdict?>,
+    ) {
+        if (queries.isEmpty()) return
+        val verdicts = try {
+            evaluateSmsBatch(configPath, queries.values.toList())
+        } catch (t: Throwable) {
+            logFailure(t)
+            emptyList()
+        }
+        queries.keys.forEachIndexed { index, key ->
+            // Fail open when the core returns fewer verdicts than asked.
+            val verdict = verdicts.getOrElse(index) { FilterVerdict.ALLOW }
+            cacheVerdict(key, verdict)
+            indicesByKey[key]?.forEach { resultIndex -> results[resultIndex] = verdict }
+        }
+    }
+
+    private fun cacheKey(sender: String, body: String): String = "$sender\u0000$body"
+
+    private fun cacheVerdict(key: String, verdict: FilterVerdict) {
+        if (verdictCache.size < MAX_CACHE_ENTRIES) verdictCache[key] = verdict == FilterVerdict.JUNK
     }
 
     private fun isSavedContact(sender: String): Boolean {
@@ -69,9 +120,24 @@ class SmsClassifier(context: Context) {
         return saved
     }
 
+    private fun logFailure(t: Throwable) {
+        if (failureLogged) return
+        failureLogged = true
+        // Fail open, but say so: a missing native library, a checksum mismatch
+        // or an unreadable rules file would otherwise disable filtering for
+        // every message without a trace.
+        Log.e(
+            TAG,
+            "Filter evaluation failed; allowing messages. config=$configPath " +
+                "exists=${ConfigPaths.configFile(appContext).exists()}",
+            t,
+        )
+    }
+
     companion object {
         private const val TAG = "SmsClassifier"
         private const val MAX_CACHE_ENTRIES = 8_192
+        private const val MAX_BATCH_SIZE = 1_000
 
         /**
          * Bumped whenever the verdict logic changes. Part of the rescan key so

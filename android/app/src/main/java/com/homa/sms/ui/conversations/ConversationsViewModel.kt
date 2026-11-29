@@ -14,8 +14,10 @@ import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
 import com.homa.sms.data.effectiveUnread
+import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.DefaultSms
+import com.homa.sms.util.PermissionGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -70,6 +72,16 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
 
+    /**
+     * Bumped whenever a sync this ViewModel awaited finishes, so the list can
+     * reload its paging snapshot. The first import (or a sync triggered while
+     * the app was still requesting permissions) can commit after the list made
+     * its initial, empty query; without this reload the conversations stay
+     * hidden until the user leaves and returns to the tab.
+     */
+    private val _syncGeneration = MutableStateFlow(0)
+    val syncGeneration: StateFlow<Int> = _syncGeneration
+
     private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches
 
@@ -85,8 +97,17 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingDeleteTargets: List<Conversation> = emptyList()
 
     init {
-        // HomaApplication starts the initial sync. Loading prefs here also
-        // avoids a disk read on the main thread during first composition.
+        // HomaApplication starts the initial sync. Waiting for it here (the
+        // sync is serialized) makes sure the list reloads once the first import
+        // lands, even when it outlived the initial paging query. Loading prefs
+        // on IO also avoids a disk read on the main thread during first
+        // composition.
+        if (AppPermissions.isGranted(app, PermissionGroup.SMS)) {
+            viewModelScope.launch {
+                messages.syncNow()
+                _syncGeneration.value++
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _recentSearches.value = searchHistory.recent()
             // Warm up contact name and photo cache in background on startup
@@ -115,7 +136,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     fun createDefaultRoleIntent(): Intent? = DefaultSms.requestIntent(appContext)
 
     fun syncNow() {
-        viewModelScope.launch { messages.syncNow() }
+        viewModelScope.launch {
+            messages.syncNow()
+            _syncGeneration.value++
+        }
     }
 
     /** Manual pull-to-refresh, with a visible spinner until the sync returns. */
@@ -125,6 +149,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 messages.syncNow()
+                _syncGeneration.value++
             } finally {
                 _refreshing.value = false
             }

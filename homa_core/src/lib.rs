@@ -9,8 +9,11 @@ pub mod normalizer;
 use normalizer::{is_alphanumeric_sender, normalize_persian};
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
 
 uniffi::setup_scaffolding!();
 
@@ -64,6 +67,12 @@ pub struct SenderRule {
 pub struct ContentRule {
     pub id: String,
     pub template: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SmsInput {
+    pub sender: String,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
@@ -136,17 +145,91 @@ fn compile_content_set(rules: &[ContentRule]) -> Result<RegexSet, FilterError> {
     RegexSet::new(patterns).map_err(|e| FilterError::Regex(e.to_string()))
 }
 
-/// The first content rule that matches, in declaration order (priority).
-fn first_content_match<'a>(
+/// The first compiled content rule that matches, in declaration order.
+fn first_compiled_match<'a>(
+    set: &RegexSet,
     rules: &'a [ContentRule],
     normalized_text: &str,
-) -> Result<Option<&'a ContentRule>, FilterError> {
-    let set = compile_content_set(rules)?;
-    Ok(set
-        .matches(normalized_text)
+) -> Option<&'a ContentRule> {
+    set.matches(normalized_text)
         .into_iter()
         .next()
-        .and_then(|index| rules.get(index)))
+        .and_then(|index| rules.get(index))
+}
+
+// ---------------------------------------------------------------------------
+// Compiled rules cache
+// ---------------------------------------------------------------------------
+
+/// One rules file, parsed and compiled. Content rules are compiled once per
+/// file instead of once per evaluated message.
+struct CompiledRules {
+    config: FilterConfig,
+    whitelist: RegexSet,
+    blacklist: RegexSet,
+}
+
+/// Hash used for a missing rules file, so creating the file recompiles.
+const MISSING_FILE_HASH: u64 = 0;
+
+fn rules_cache() -> &'static Mutex<HashMap<String, (u64, Arc<CompiledRules>)>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (u64, Arc<CompiledRules>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Loads the rules and compiles their content rules, reusing the previous
+/// result while the file contents are unchanged.
+///
+/// [`evaluate_sms`] runs once per message, including once per message of the
+/// first provider import. Reading and parsing the JSON, then compiling both
+/// `RegexSet`s on every call, made that import spend seconds inside the core.
+/// Hashing the file contents keeps rule edits and a missing or repaired file
+/// effective immediately.
+fn load_compiled_rules(config_path: &str) -> Result<Arc<CompiledRules>, FilterError> {
+    let path = Path::new(config_path);
+    let contents_hash = match fs::metadata(path) {
+        Ok(meta) => {
+            let mut hasher = std::hash::DefaultHasher::new();
+            meta.len().hash(&mut hasher);
+            meta.modified().ok().hash(&mut hasher);
+            hasher.finish()
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => MISSING_FILE_HASH,
+        Err(e) => return Err(FilterError::Io(e.to_string())),
+    };
+
+    if let Some((cached_hash, rules)) = rules_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(config_path)
+    {
+        if *cached_hash == contents_hash {
+            return Ok(Arc::clone(rules));
+        }
+    }
+
+    let config = if path.exists() {
+        let contents = fs::read_to_string(path).map_err(|e| FilterError::Io(e.to_string()))?;
+        serde_json::from_str(&contents).map_err(|e| FilterError::Json(e.to_string()))?
+    } else {
+        FilterConfig::default()
+    };
+    let rules = Arc::new(CompiledRules {
+        whitelist: compile_content_set(&config.whitelist_content)?,
+        blacklist: compile_content_set(&config.blacklist_content)?,
+        config,
+    });
+
+    let mut cache = rules_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Only the app's own rules file is expected here; keep a test or a stray
+    // caller from growing the map without bound.
+    if cache.len() >= 16 {
+        cache.clear();
+    }
+    cache.insert(config_path.to_string(), (contents_hash, Arc::clone(&rules)));
+    Ok(rules)
 }
 
 fn sender_matches(rule: &SenderRule, normalized_sender: &str) -> bool {
@@ -183,7 +266,14 @@ pub fn save_config(file_path: String, config: FilterConfig) -> Result<(), Filter
         }
     }
     let json = serde_json::to_string_pretty(&config).map_err(|e| FilterError::Json(e.to_string()))?;
-    fs::write(path, json).map_err(|e| FilterError::Io(e.to_string()))
+    fs::write(path, json).map_err(|e| FilterError::Io(e.to_string()))?;
+    // The compiled cache follows the file signature; drop the entry so a save
+    // through the app is effective immediately even on coarse timestamps.
+    rules_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(&file_path);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +436,23 @@ pub fn evaluate_sms(
     Ok(explain_sms(config_path, sender, body)?.verdict)
 }
 
+/// Classify many messages with one rules load and one FFI call.
+///
+/// The provider import evaluates thousands of messages in a row, and the
+/// Kotlin binding goes through JNA, so one call per message costs more than the
+/// filtering itself. Verdicts match [`evaluate_sms`] one for one, in order.
+#[uniffi::export]
+pub fn evaluate_sms_batch(
+    config_path: String,
+    messages: Vec<SmsInput>,
+) -> Result<Vec<FilterVerdict>, FilterError> {
+    let rules = load_compiled_rules(&config_path)?;
+    Ok(messages
+        .iter()
+        .map(|message| evaluate_compiled(&rules, &message.sender, &message.body).verdict)
+        .collect())
+}
+
 /// Like [`evaluate_sms`] but also reports which step and rule decided it.
 ///
 /// The verdict is produced by the exact same priority chain, so the sandbox can
@@ -356,9 +463,15 @@ pub fn explain_sms(
     sender: String,
     body: String,
 ) -> Result<FilterExplanation, FilterError> {
-    let config = load_config(config_path)?;
-    let normalized_sender = normalize_persian(&sender);
-    let normalized_body = normalize_persian(&body);
+    let rules = load_compiled_rules(&config_path)?;
+    Ok(evaluate_compiled(&rules, &sender, &body))
+}
+
+/// The shared priority chain over already-loaded, compiled rules.
+fn evaluate_compiled(rules: &CompiledRules, sender: &str, body: &str) -> FilterExplanation {
+    let config = &rules.config;
+    let normalized_sender = normalize_persian(sender);
+    let normalized_body = normalize_persian(body);
 
     // 1. Whitelist senders
     if let Some(rule) = config
@@ -366,63 +479,63 @@ pub fn explain_sms(
         .iter()
         .find(|rule| sender_matches(rule, &normalized_sender))
     {
-        return Ok(FilterExplanation {
+        return FilterExplanation {
             verdict: FilterVerdict::Allow,
             kind: RuleMatchKind::WhitelistSender,
             rule_id: Some(rule.id.clone()),
             rule_text: Some(rule.pattern.clone()),
-        });
+        };
     }
 
     // 2. Whitelist content (OTP / verification / transaction codes win)
-    if let Some(rule) = first_content_match(&config.whitelist_content, &normalized_body)? {
-        return Ok(FilterExplanation {
+    if let Some(rule) = first_compiled_match(&rules.whitelist, &config.whitelist_content, &normalized_body) {
+        return FilterExplanation {
             verdict: FilterVerdict::Allow,
             kind: RuleMatchKind::WhitelistContent,
             rule_id: Some(rule.id.clone()),
             rule_text: Some(rule.template.clone()),
-        });
+        };
     }
 
     // 3. Named senders and explicit sender blacklist
     if config.block_all_named_senders && is_alphanumeric_sender(&normalized_sender) {
-        return Ok(FilterExplanation {
+        return FilterExplanation {
             verdict: FilterVerdict::Junk,
             kind: RuleMatchKind::BlockAllNamedSenders,
             rule_id: None,
             rule_text: None,
-        });
+        };
     }
     if let Some(rule) = config
         .blacklist_senders
         .iter()
         .find(|rule| sender_matches(rule, &normalized_sender))
     {
-        return Ok(FilterExplanation {
+        return FilterExplanation {
             verdict: FilterVerdict::Junk,
             kind: RuleMatchKind::BlacklistSender,
             rule_id: Some(rule.id.clone()),
             rule_text: Some(rule.pattern.clone()),
-        });
+        };
     }
 
     // 4. Blacklist content
-    if let Some(rule) = first_content_match(&config.blacklist_content, &normalized_body)? {
-        return Ok(FilterExplanation {
+    if let Some(rule) = first_compiled_match(&rules.blacklist, &config.blacklist_content, &normalized_body) {
+        return FilterExplanation {
             verdict: FilterVerdict::Junk,
             kind: RuleMatchKind::BlacklistContent,
             rule_id: Some(rule.id.clone()),
             rule_text: Some(rule.template.clone()),
-        });
+        };
     }
 
     // 5. Fallback
-    Ok(FilterExplanation {
+    FilterExplanation {
         verdict: FilterVerdict::Allow,
         kind: RuleMatchKind::Fallback,
         rule_id: None,
         rule_text: None,
-    })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -808,5 +921,70 @@ mod tests {
             import_rules_json(valid.into()).unwrap().blacklist_content.len(),
             1
         );
+    }
+
+    #[test]
+    fn batch_verdicts_match_single_evaluations_in_order() {
+        let path = unique_path("batch");
+        save_config(path.clone(), FilterConfig::default()).unwrap();
+
+        let messages = vec![
+            SmsInput {
+                sender: "+989120000001".into(),
+                body: "کد تایید شما 1234 است".into(),
+            },
+            SmsInput {
+                sender: "+989120000002".into(),
+                body: "تخفیف ویژه فقط امروز".into(),
+            },
+            SmsInput {
+                sender: "+989120000003".into(),
+                body: "سلام، خانه هستی؟".into(),
+            },
+        ];
+
+        let batch = evaluate_sms_batch(path.clone(), messages.clone()).unwrap();
+        let single: Vec<_> = messages
+            .into_iter()
+            .map(|message| evaluate_sms(path.clone(), message.sender, message.body).unwrap())
+            .collect();
+
+        assert_eq!(batch, single);
+        assert_eq!(
+            batch,
+            vec![
+                FilterVerdict::Allow,
+                FilterVerdict::Junk,
+                FilterVerdict::Allow
+            ]
+        );
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn batch_uses_edited_rules_immediately() {
+        let path = unique_path("batch_edit");
+        save_config(path.clone(), FilterConfig::default()).unwrap();
+        let message = SmsInput {
+            sender: "+989120000004".into(),
+            body: "سلام".into(),
+        };
+        assert_eq!(
+            evaluate_sms_batch(path.clone(), vec![message.clone()]).unwrap(),
+            vec![FilterVerdict::Allow]
+        );
+
+        let mut config = load_config(path.clone()).unwrap();
+        config.blacklist_content.push(ContentRule {
+            id: "block_salam".into(),
+            template: "سلام".into(),
+        });
+        save_config(path.clone(), config).unwrap();
+
+        assert_eq!(
+            evaluate_sms_batch(path.clone(), vec![message]).unwrap(),
+            vec![FilterVerdict::Junk]
+        );
+        let _ = fs::remove_file(path);
     }
 }

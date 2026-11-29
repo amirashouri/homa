@@ -725,6 +725,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -741,6 +743,8 @@ internal interface UniffiLib : Library {
     }
 
     fun uniffi_homa_core_fn_func_evaluate_sms(`configPath`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_homa_core_fn_func_evaluate_sms_batch(`configPath`: RustBuffer.ByValue,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_homa_core_fn_func_explain_sms(`configPath`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -868,6 +872,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_homa_core_checksum_func_evaluate_sms(
     ): Short
+    fun uniffi_homa_core_checksum_func_evaluate_sms_batch(
+    ): Short
     fun uniffi_homa_core_checksum_func_explain_sms(
     ): Short
     fun uniffi_homa_core_checksum_func_export_rules_json(
@@ -898,6 +904,9 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_homa_core_checksum_func_evaluate_sms() != 13935.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_homa_core_checksum_func_evaluate_sms_batch() != 64543.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_homa_core_checksum_func_explain_sms() != 14029.toShort()) {
@@ -1205,6 +1214,38 @@ public object FfiConverterTypeSenderRule: FfiConverterRustBuffer<SenderRule> {
 
 
 
+data class SmsInput (
+    var `sender`: kotlin.String, 
+    var `body`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSmsInput: FfiConverterRustBuffer<SmsInput> {
+    override fun read(buf: ByteBuffer): SmsInput {
+        return SmsInput(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SmsInput) = (
+            FfiConverterString.allocationSize(value.`sender`) +
+            FfiConverterString.allocationSize(value.`body`)
+    )
+
+    override fun write(value: SmsInput, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sender`, buf)
+            FfiConverterString.write(value.`body`, buf)
+    }
+}
+
+
+
 
 
 sealed class FilterException: kotlin.Exception() {
@@ -1490,6 +1531,62 @@ public object FfiConverterSequenceTypeSenderRule: FfiConverterRustBuffer<List<Se
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSmsInput: FfiConverterRustBuffer<List<SmsInput>> {
+    override fun read(buf: ByteBuffer): List<SmsInput> {
+        val len = buf.getInt()
+        return List<SmsInput>(len) {
+            FfiConverterTypeSmsInput.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SmsInput>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSmsInput.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SmsInput>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSmsInput.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFilterVerdict: FfiConverterRustBuffer<List<FilterVerdict>> {
+    override fun read(buf: ByteBuffer): List<FilterVerdict> {
+        val len = buf.getInt()
+        return List<FilterVerdict>(len) {
+            FfiConverterTypeFilterVerdict.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FilterVerdict>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFilterVerdict.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FilterVerdict>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFilterVerdict.write(it, buf)
+        }
+    }
+}
         /**
          * Evaluate one SMS with strict priority ordering.
          *
@@ -1504,6 +1601,23 @@ public object FfiConverterSequenceTypeSenderRule: FfiConverterRustBuffer<List<Se
     uniffiRustCallWithError(FilterException) { _status ->
     UniffiLib.INSTANCE.uniffi_homa_core_fn_func_evaluate_sms(
         FfiConverterString.lower(`configPath`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Classify many messages with one rules load and one FFI call.
+         *
+         * The provider import evaluates thousands of messages in a row, and the
+         * Kotlin binding goes through JNA, so one call per message costs more than the
+         * filtering itself. Verdicts match [`evaluate_sms`] one for one, in order.
+         */
+    @Throws(FilterException::class) fun `evaluateSmsBatch`(`configPath`: kotlin.String, `messages`: List<SmsInput>): List<FilterVerdict> {
+            return FfiConverterSequenceTypeFilterVerdict.lift(
+    uniffiRustCallWithError(FilterException) { _status ->
+    UniffiLib.INSTANCE.uniffi_homa_core_fn_func_evaluate_sms_batch(
+        FfiConverterString.lower(`configPath`),FfiConverterSequenceTypeSmsInput.lower(`messages`),_status)
 }
     )
     }

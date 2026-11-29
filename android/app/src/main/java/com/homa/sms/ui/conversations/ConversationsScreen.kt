@@ -107,7 +107,12 @@ fun ConversationsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsEnabled =
                     NotificationManagerCompat.from(context).areNotificationsEnabled()
+                val wasMissing = smsPermissionsMissing
                 smsPermissionsMissing = !AppPermissions.isGranted(context, PermissionGroup.SMS)
+                // A grant from the permission screen or the system settings only
+                // reaches the app on resume; sync now so the inbox fills without
+                // the user having to leave the tab and come back.
+                if (wasMissing && !smsPermissionsMissing) viewModel.syncNow()
                 // Role can be revoked outside the app (another SMS app takes it),
                 // so re-check on every resume instead of trusting a startup value.
                 viewModel.refreshDefaultState()
@@ -124,6 +129,16 @@ fun ConversationsScreen(
     val spam = viewModel.spam.collectAsLazyPagingItems()
     val conversations = if (selectedTab == 0) inbox else spam
     val isSpamTab = selectedTab == 1
+
+    // Paging snapshots do not see rows committed after their initial query if
+    // that query and the import raced; reload both lists once a sync returns.
+    val syncGeneration by viewModel.syncGeneration.collectAsState()
+    LaunchedEffect(syncGeneration) {
+        if (syncGeneration > 0) {
+            inbox.refresh()
+            spam.refresh()
+        }
+    }
 
     val isDefault by viewModel.isDefault.collectAsState()
     val roleLost by viewModel.roleLost.collectAsState()

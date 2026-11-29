@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import uniffi.homa_core.FilterVerdict
 
 /**
  * Mirrors the Telephony SMS provider into Room.
@@ -166,6 +167,12 @@ object MessageSync {
             val seenProviderIds = HashSet<Long>(rows.size)
             val latestThreadAddress = HashMap<Long, Pair<Long, String>>(rows.size)
             val newIncomingThreads = HashSet<Long>()
+            // New rows are collected and evaluated in one batch after the loop;
+            // until then these sets stand in for the maps so a duplicated
+            // provider row is still folded.
+            val newRows = ArrayList<ProviderSms>()
+            val pendingProviderIds = HashSet<Long>()
+            val pendingFingerprints = HashSet<String>()
 
             for (row in rows) {
                 seenProviderIds += row.id
@@ -175,31 +182,14 @@ object MessageSync {
                 val existing = byProviderId[row.id] ?: byFingerprint[fingerprint]
 
                 if (existing == null) {
-                    if (incoming && row.threadId > 0) newIncomingThreads += row.threadId
-                    // Messages that never went through SmsReceiver (history
-                    // imported on first run, or an install that is not the
-                    // default SMS app) are classified here, with the same
-                    // contact override and fail-open behavior.
-                    val junk = incoming && classifier.isJunk(row.address, row.body)
-                    val entity = MessageEntity(
-                        threadId = row.threadId,
-                        address = row.address,
-                        body = row.body,
-                        timestamp = row.date,
-                        isSpam = junk,
-                        incoming = incoming,
-                        read = row.read,
-                        providerId = row.id,
-                        status = status,
-                        subscriptionId = row.subscriptionId,
-                        errorCode = row.errorCode,
-                        fingerprint = fingerprint,
-                    )
-                    val insertedId = dao.insert(entity)
-                    if (insertedId > 0) {
-                        val inserted = entity.copy(id = insertedId)
-                        byProviderId[row.id] = inserted
-                        byFingerprint[fingerprint] = inserted
+                    if (row.id in pendingProviderIds || fingerprint in pendingFingerprints) {
+                        // The same provider message appears twice in this import.
+                        // Keep the first copy; the fingerprint index allows one.
+                    } else {
+                        if (incoming && row.threadId > 0) newIncomingThreads += row.threadId
+                        newRows += row
+                        pendingProviderIds += row.id
+                        pendingFingerprints += fingerprint
                     }
                 } else {
                     // The provider only records SENT; keep our delivery/failure state.
@@ -268,6 +258,52 @@ object MessageSync {
                         latestThreadAddress[row.threadId] = row.date to row.address
                     }
                 }
+            }
+
+            if (newRows.isNotEmpty()) {
+                // Messages that never went through SmsReceiver (history imported
+                // on first run, or an install that is not the default SMS app)
+                // are classified here, with the same contact override and
+                // fail-open behavior. The Rust core is called once per batch,
+                // not once per message.
+                val newIncomingRows = newRows.filter {
+                    it.type == Telephony.Sms.MESSAGE_TYPE_INBOX
+                }
+                val verdicts = if (newIncomingRows.isEmpty()) {
+                    emptyList()
+                } else {
+                    classifier.verdicts(newIncomingRows.map { it.address to it.body })
+                }
+                val junkProviderIds = HashSet<Long>(newIncomingRows.size)
+                newIncomingRows.forEachIndexed { index, row ->
+                    if (verdicts.getOrElse(index) { FilterVerdict.ALLOW } == FilterVerdict.JUNK) {
+                        junkProviderIds += row.id
+                    }
+                }
+                dao.insertAll(
+                    newRows.map { row ->
+                        val incoming = row.type == Telephony.Sms.MESSAGE_TYPE_INBOX
+                        MessageEntity(
+                            threadId = row.threadId,
+                            address = row.address,
+                            body = row.body,
+                            timestamp = row.date,
+                            isSpam = incoming && row.id in junkProviderIds,
+                            incoming = incoming,
+                            read = row.read,
+                            providerId = row.id,
+                            status = statusFor(row.type),
+                            subscriptionId = row.subscriptionId,
+                            errorCode = row.errorCode,
+                            fingerprint = MessageFingerprint.of(
+                                row.address,
+                                row.body,
+                                row.date,
+                                incoming,
+                            ),
+                        )
+                    }
+                )
             }
 
             val staleProviderIds = byProviderId.keys.filter { it !in seenProviderIds }
@@ -349,11 +385,13 @@ object MessageSync {
         classifier: SmsClassifier,
         localMessages: List<MessageEntity>,
     ) {
+        val incoming = localMessages.filter { it.incoming }
+        if (incoming.isEmpty()) return
+        val verdicts = classifier.verdicts(incoming.map { it.address to it.body })
         var rescored = 0
-        for (message in localMessages) {
-            if (!message.incoming) continue
-            val junk = classifier.isJunk(message.address, message.body)
-            if (junk == message.isSpam) continue
+        incoming.forEachIndexed { index, message ->
+            val junk = verdicts.getOrElse(index) { FilterVerdict.ALLOW } == FilterVerdict.JUNK
+            if (junk == message.isSpam) return@forEachIndexed
             dao.setSpam(message.id, junk)
             rescored++
         }

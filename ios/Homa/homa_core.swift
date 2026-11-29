@@ -618,6 +618,100 @@ public func FfiConverterTypeFilterConfig_lower(_ value: FilterConfig) -> RustBuf
 }
 
 
+public struct FilterExplanation {
+    public var verdict: FilterVerdict
+    public var kind: RuleMatchKind
+    /**
+     * Id of the rule that matched; `None` for `BlockAllNamedSenders`/`Fallback`.
+     */
+    public var ruleId: String?
+    /**
+     * The user-facing pattern/template of the matched rule, if any.
+     */
+    public var ruleText: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(verdict: FilterVerdict, kind: RuleMatchKind, 
+        /**
+         * Id of the rule that matched; `None` for `BlockAllNamedSenders`/`Fallback`.
+         */ruleId: String?, 
+        /**
+         * The user-facing pattern/template of the matched rule, if any.
+         */ruleText: String?) {
+        self.verdict = verdict
+        self.kind = kind
+        self.ruleId = ruleId
+        self.ruleText = ruleText
+    }
+}
+
+
+
+extension FilterExplanation: Equatable, Hashable {
+    public static func ==(lhs: FilterExplanation, rhs: FilterExplanation) -> Bool {
+        if lhs.verdict != rhs.verdict {
+            return false
+        }
+        if lhs.kind != rhs.kind {
+            return false
+        }
+        if lhs.ruleId != rhs.ruleId {
+            return false
+        }
+        if lhs.ruleText != rhs.ruleText {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(verdict)
+        hasher.combine(kind)
+        hasher.combine(ruleId)
+        hasher.combine(ruleText)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilterExplanation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilterExplanation {
+        return
+            try FilterExplanation(
+                verdict: FfiConverterTypeFilterVerdict.read(from: &buf), 
+                kind: FfiConverterTypeRuleMatchKind.read(from: &buf), 
+                ruleId: FfiConverterOptionString.read(from: &buf), 
+                ruleText: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilterExplanation, into buf: inout [UInt8]) {
+        FfiConverterTypeFilterVerdict.write(value.verdict, into: &buf)
+        FfiConverterTypeRuleMatchKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.ruleId, into: &buf)
+        FfiConverterOptionString.write(value.ruleText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilterExplanation_lift(_ buf: RustBuffer) throws -> FilterExplanation {
+    return try FfiConverterTypeFilterExplanation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilterExplanation_lower(_ value: FilterExplanation) -> RustBuffer {
+    return FfiConverterTypeFilterExplanation.lower(value)
+}
+
+
 public struct SenderRule {
     public var id: String
     public var pattern: String
@@ -689,6 +783,72 @@ public func FfiConverterTypeSenderRule_lift(_ buf: RustBuffer) throws -> SenderR
 #endif
 public func FfiConverterTypeSenderRule_lower(_ value: SenderRule) -> RustBuffer {
     return FfiConverterTypeSenderRule.lower(value)
+}
+
+
+public struct SmsInput {
+    public var sender: String
+    public var body: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sender: String, body: String) {
+        self.sender = sender
+        self.body = body
+    }
+}
+
+
+
+extension SmsInput: Equatable, Hashable {
+    public static func ==(lhs: SmsInput, rhs: SmsInput) -> Bool {
+        if lhs.sender != rhs.sender {
+            return false
+        }
+        if lhs.body != rhs.body {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(sender)
+        hasher.combine(body)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSmsInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SmsInput {
+        return
+            try SmsInput(
+                sender: FfiConverterString.read(from: &buf), 
+                body: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SmsInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sender, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmsInput_lift(_ buf: RustBuffer) throws -> SmsInput {
+    return try FfiConverterTypeSmsInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSmsInput_lower(_ value: SmsInput) -> RustBuffer {
+    return FfiConverterTypeSmsInput.lower(value)
 }
 
 
@@ -832,6 +992,102 @@ extension FilterVerdict: Equatable, Hashable {}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Which step of the priority chain decided a verdict. Used by the on-device
+ * filter sandbox so the UI can explain *why* a message is allowed or blocked.
+ */
+
+public enum RuleMatchKind {
+    
+    case whitelistSender
+    case whitelistContent
+    case blockAllNamedSenders
+    case blacklistSender
+    case blacklistContent
+    case fallback
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuleMatchKind: FfiConverterRustBuffer {
+    typealias SwiftType = RuleMatchKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuleMatchKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .whitelistSender
+        
+        case 2: return .whitelistContent
+        
+        case 3: return .blockAllNamedSenders
+        
+        case 4: return .blacklistSender
+        
+        case 5: return .blacklistContent
+        
+        case 6: return .fallback
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RuleMatchKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .whitelistSender:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .whitelistContent:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .blockAllNamedSenders:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .blacklistSender:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .blacklistContent:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .fallback:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleMatchKind_lift(_ buf: RustBuffer) throws -> RuleMatchKind {
+    return try FfiConverterTypeRuleMatchKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleMatchKind_lower(_ value: RuleMatchKind) -> RustBuffer {
+    return FfiConverterTypeRuleMatchKind.lower(value)
+}
+
+
+
+extension RuleMatchKind: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum SenderMatchType {
     
@@ -904,6 +1160,30 @@ extension SenderMatchType: Equatable, Hashable {}
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeContentRule: FfiConverterRustBuffer {
     typealias SwiftType = [ContentRule]
 
@@ -950,6 +1230,56 @@ fileprivate struct FfiConverterSequenceTypeSenderRule: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSmsInput: FfiConverterRustBuffer {
+    typealias SwiftType = [SmsInput]
+
+    public static func write(_ value: [SmsInput], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSmsInput.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SmsInput] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SmsInput]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSmsInput.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFilterVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = [FilterVerdict]
+
+    public static func write(_ value: [FilterVerdict], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilterVerdict.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilterVerdict] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilterVerdict]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilterVerdict.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Evaluate one SMS with strict priority ordering.
  *
@@ -969,12 +1299,76 @@ public func evaluateSms(configPath: String, sender: String, body: String)throws 
 })
 }
 /**
+ * Classify many messages with one rules load and one FFI call.
+ *
+ * The provider import evaluates thousands of messages in a row, and the
+ * Kotlin binding goes through JNA, so one call per message costs more than the
+ * filtering itself. Verdicts match [`evaluate_sms`] one for one, in order.
+ */
+public func evaluateSmsBatch(configPath: String, messages: [SmsInput])throws  -> [FilterVerdict] {
+    return try  FfiConverterSequenceTypeFilterVerdict.lift(try rustCallWithError(FfiConverterTypeFilterError.lift) {
+    uniffi_homa_core_fn_func_evaluate_sms_batch(
+        FfiConverterString.lower(configPath),
+        FfiConverterSequenceTypeSmsInput.lower(messages),$0
+    )
+})
+}
+/**
+ * Like [`evaluate_sms`] but also reports which step and rule decided it.
+ *
+ * The verdict is produced by the exact same priority chain, so the sandbox can
+ * never show a different result from the real receive path.
+ */
+public func explainSms(configPath: String, sender: String, body: String)throws  -> FilterExplanation {
+    return try  FfiConverterTypeFilterExplanation.lift(try rustCallWithError(FfiConverterTypeFilterError.lift) {
+    uniffi_homa_core_fn_func_explain_sms(
+        FfiConverterString.lower(configPath),
+        FfiConverterString.lower(sender),
+        FfiConverterString.lower(body),$0
+    )
+})
+}
+/**
+ * Wraps a config in a versioned, pretty-printed JSON envelope.
+ */
+public func exportRulesJson(config: FilterConfig)throws  -> String {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeFilterError.lift) {
+    uniffi_homa_core_fn_func_export_rules_json(
+        FfiConverterTypeFilterConfig.lower(config),$0
+    )
+})
+}
+/**
+ * Reads either an export envelope or a bare `homa_rules.json` file, so users
+ * can import a raw rules backup too.
+ */
+public func importRulesJson(json: String)throws  -> FilterConfig {
+    return try  FfiConverterTypeFilterConfig.lift(try rustCallWithError(FfiConverterTypeFilterError.lift) {
+    uniffi_homa_core_fn_func_import_rules_json(
+        FfiConverterString.lower(json),$0
+    )
+})
+}
+/**
  * Load rules from `file_path`; a missing file yields [`FilterConfig::default`].
  */
 public func loadConfig(filePath: String)throws  -> FilterConfig {
     return try  FfiConverterTypeFilterConfig.lift(try rustCallWithError(FfiConverterTypeFilterError.lift) {
     uniffi_homa_core_fn_func_load_config(
         FfiConverterString.lower(filePath),$0
+    )
+})
+}
+/**
+ * Union of two configs used by the import "merge" option. Rules are compared
+ * after normalization, so Persian/Arabic variants of the same pattern are not
+ * imported twice.
+ */
+public func mergeConfigs(base: FilterConfig, incoming: FilterConfig) -> FilterConfig {
+    return try!  FfiConverterTypeFilterConfig.lift(try! rustCall() {
+    uniffi_homa_core_fn_func_merge_configs(
+        FfiConverterTypeFilterConfig.lower(base),
+        FfiConverterTypeFilterConfig.lower(incoming),$0
     )
 })
 }
@@ -1007,7 +1401,22 @@ private var initializationResult: InitializationResult = {
     if (uniffi_homa_core_checksum_func_evaluate_sms() != 13935) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_homa_core_checksum_func_evaluate_sms_batch() != 64543) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_homa_core_checksum_func_explain_sms() != 14029) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_homa_core_checksum_func_export_rules_json() != 30859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_homa_core_checksum_func_import_rules_json() != 27763) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_homa_core_checksum_func_load_config() != 11615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_homa_core_checksum_func_merge_configs() != 35201) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_homa_core_checksum_func_save_config() != 26109) {

@@ -256,9 +256,34 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureStr
 RustBuffer uniffi_homa_core_fn_func_evaluate_sms(RustBuffer config_path, RustBuffer sender, RustBuffer body, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EVALUATE_SMS_BATCH
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EVALUATE_SMS_BATCH
+RustBuffer uniffi_homa_core_fn_func_evaluate_sms_batch(RustBuffer config_path, RustBuffer messages, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EXPLAIN_SMS
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EXPLAIN_SMS
+RustBuffer uniffi_homa_core_fn_func_explain_sms(RustBuffer config_path, RustBuffer sender, RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EXPORT_RULES_JSON
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_EXPORT_RULES_JSON
+RustBuffer uniffi_homa_core_fn_func_export_rules_json(RustBuffer config, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_IMPORT_RULES_JSON
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_IMPORT_RULES_JSON
+RustBuffer uniffi_homa_core_fn_func_import_rules_json(RustBuffer json, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_LOAD_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_LOAD_CONFIG
 RustBuffer uniffi_homa_core_fn_func_load_config(RustBuffer file_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_MERGE_CONFIGS
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_MERGE_CONFIGS
+RustBuffer uniffi_homa_core_fn_func_merge_configs(RustBuffer base, RustBuffer incoming, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_FN_FUNC_SAVE_CONFIG
@@ -552,9 +577,39 @@ uint16_t uniffi_homa_core_checksum_func_evaluate_sms(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EVALUATE_SMS_BATCH
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EVALUATE_SMS_BATCH
+uint16_t uniffi_homa_core_checksum_func_evaluate_sms_batch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EXPLAIN_SMS
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EXPLAIN_SMS
+uint16_t uniffi_homa_core_checksum_func_explain_sms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EXPORT_RULES_JSON
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_EXPORT_RULES_JSON
+uint16_t uniffi_homa_core_checksum_func_export_rules_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_IMPORT_RULES_JSON
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_IMPORT_RULES_JSON
+uint16_t uniffi_homa_core_checksum_func_import_rules_json(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_LOAD_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_LOAD_CONFIG
 uint16_t uniffi_homa_core_checksum_func_load_config(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_MERGE_CONFIGS
+#define UNIFFI_FFIDEF_UNIFFI_HOMA_CORE_CHECKSUM_FUNC_MERGE_CONFIGS
+uint16_t uniffi_homa_core_checksum_func_merge_configs(void
     
 );
 #endif
