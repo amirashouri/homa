@@ -59,6 +59,7 @@ fun ConversationList(
     onGoToInbox: () -> Unit,
     onClearSearch: () -> Unit,
     compact: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val selectionMode = selected.isNotEmpty()
     val context = LocalContext.current
@@ -106,6 +107,11 @@ fun ConversationList(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (header != null) {
+                    item(key = "conversation-list-header", contentType = "header") {
+                        header()
+                    }
+                }
                 items(
                     count = conversations.itemCount,
                     key = { index -> conversations.peek(index)?.address ?: "placeholder-$index" },

@@ -117,6 +117,43 @@ class MessageDaoTest {
         assertEquals("bad", dao.observeLatestFailed(NUMBER_A).first()?.body)
     }
 
+    @Test
+    fun `spam digest counts only received spam`() = runBlocking {
+        dao.insert(message(address = NUMBER_A, threadId = 1, body = "old", timestamp = 10, spam = true))
+        dao.insert(message(address = NUMBER_A, threadId = 1, body = "new", timestamp = 100, spam = true))
+        dao.insert(message(address = NUMBER_B, threadId = 2, body = "inbox", timestamp = 100))
+        dao.insert(
+            message(
+                address = NUMBER_C,
+                threadId = 3,
+                body = "our reply",
+                timestamp = 100,
+                spam = true,
+                incoming = false,
+            )
+        )
+
+        assertEquals(1, dao.observeSpamBlockedSince(since = 50).first())
+        assertEquals(2, dao.observeSpamBlockedTotal().first())
+    }
+
+    @Test
+    fun `top spam senders are grouped and ordered by message count`() = runBlocking {
+        dao.insert(message(address = NUMBER_A, threadId = 1, body = "a1", timestamp = 10, spam = true))
+        dao.insert(message(address = NUMBER_A, threadId = 1, body = "a2", timestamp = 20, spam = true))
+        dao.insert(message(address = NUMBER_B, threadId = 2, body = "b1", timestamp = 30, spam = true))
+        dao.insert(message(address = NUMBER_B, threadId = 2, body = "b2", timestamp = 40, spam = true))
+        dao.insert(message(address = NUMBER_B, threadId = 2, body = "b3", timestamp = 50, spam = true))
+        dao.insert(message(address = NUMBER_C, threadId = 3, body = "inbox", timestamp = 60))
+
+        val top = dao.observeTopSpamSenders(limit = 5).first()
+
+        assertEquals(listOf(NUMBER_B, NUMBER_A), top.map { it.address })
+        assertEquals(listOf(3, 2), top.map { it.count })
+        assertEquals(2L, top.first { it.address == NUMBER_B }.threadId)
+        assertEquals(listOf(NUMBER_B), dao.observeTopSpamSenders(limit = 1).first().map { it.address })
+    }
+
     private fun message(
         address: String,
         threadId: Long,

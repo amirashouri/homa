@@ -77,6 +77,32 @@ interface MessageDao {
     @Query("SELECT COUNT(DISTINCT address) FROM messages WHERE isSpam = 1")
     fun observeSpamConversationCount(): Flow<Int>
 
+    /**
+     * Received spam messages at or after [since], for the Spam tab digest.
+     * Outgoing replies keep `isSpam = 1` because [setSpamForAddress] updates a
+     * whole conversation, so they are excluded from "blocked" counts.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM messages " +
+            "WHERE incoming = 1 AND isSpam = 1 AND timestamp >= :since"
+    )
+    fun observeSpamBlockedSince(since: Long): Flow<Int>
+
+    /** Every stored received spam message, for the Spam tab digest. */
+    @Query("SELECT COUNT(*) FROM messages WHERE incoming = 1 AND isSpam = 1")
+    fun observeSpamBlockedTotal(): Flow<Int>
+
+    /**
+     * Senders with the most received spam messages. Ties go to the sender whose
+     * spam is newest, so rotating shortcodes with equal counts stay useful.
+     */
+    @Query(
+        "SELECT address, COUNT(*) AS count, MAX(threadId) AS threadId " +
+            "FROM messages WHERE incoming = 1 AND isSpam = 1 " +
+            "GROUP BY address ORDER BY count DESC, MAX(timestamp) DESC LIMIT :limit"
+    )
+    fun observeTopSpamSenders(limit: Int): Flow<List<SpamSenderRow>>
+
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = :isSpam")
     suspend fun addresses(isSpam: Boolean): List<String>
 

@@ -5,7 +5,7 @@ Root: `/Users/amirreza/Desktop/homa/`
 Bundle IDs: `com.homa.sms` (Android + iOS host), `com.homa.sms.filter` (iOS extension)
 App Group: `group.com.homa.sms`
 
-**Progress: 30 / 88 checklist items complete** (7 phases; Phase 7 adds 65 Android-parity items) — last updated 2026-11-26
+**Progress: 85 / 97 checklist items complete** (Phases 1–7 delivered; Phase 8 is a new improvement backlog) — last updated 2026-11-30
 
 Mark a task done by changing `- [ ]` to `- [x]` (and keep the in-app task tracker in sync).
 
@@ -256,6 +256,29 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ---
 
+## Phase 8 — Improvement backlog
+
+> Findings from the 2026-11-30 project audit, ordered by value-to-effort.
+> Nothing here is required for the app to work; Phase 7.2.12 (inbox categories)
+> is still the only open item from the original parity list, so it is not
+> duplicated here. Pick from the top when work resumes.
+
+- [x] **8.1 Explain why a conversation is in Spam** — Android spam threads now show the deciding step and matched rule from `explain_sms`, with edit/delete rule and not-spam actions (`SpamExplanationCard`, `ThreadViewModel`, `RuleMatches`, shared `ruleMatchKindLabel`). Contacts are special-cased, and the copy says “latest message” instead of claiming a historical reason.
+- [ ] **8.2 Block similar senders** — offer a `StartsWith` sender rule (for example `983000`) after blocking a numeric shortcode, with a preview of the conversations it would affect. Iranian ad senders rotate their last digits, so exact sender blocking alone is ineffective; whitelist content still wins for OTP and bank messages. Touches `MessageActionsSheet`, `ConversationActions`, `ThreadViewModel`, `ConversationsViewModel` and `SenderAddress`.
+- [x] **8.3 Spam digest and blocked statistics** — the Spam tab header now shows received spam blocked in the last 7 days, the stored total and the top five senders from `MessageDao` aggregates on existing columns (no schema change). Sender rows open the conversation on tap and write a blacklist rule on long press (`SpamDigestCard`, `ConversationsViewModel`). Outgoing replies are excluded from the counts.
+- [ ] **8.4 Separate spam retention** — add `spamRetentionDays` to `SettingsStore` and a spam-only prune in `BackupScreen`/`MessageRepository`: delete provider rows by id first, then Room, and keep inbox retention independent.
+- [ ] **8.5 iOS Persian localization** — `project.pbxproj` already lists `fa` in `knownRegions`, but there are no `.strings`/`.xcstrings` files, so the host UI is English-only. Add a String Catalog and localize the hardcoded SwiftUI strings, and optionally the display name.
+- [ ] **8.6 iOS sandbox and rule portability** — show `FilterExplanation` in `TestFilterView`, and add rules export/import/merge and reset using the existing `exportRulesJson` / `importRulesJson` / `mergeConfigs` bindings.
+- [ ] **8.7 Notification summary: mark all read** — add a summary action that marks inbox messages read and refreshes the grouped notification and widget (`Notifications.refreshSummary`, `NotificationActionReceiver`).
+- [ ] **8.8 Search across spam** — add an “Include spam” option while searching so false positives can be found from the Inbox tab; the pager already accepts `isSpam = null`.
+- [ ] **8.9 Saved-contact block/spam consistency** — `SmsClassifier` forces contacts to `ALLOW`, so “Block” and “Move to spam” on a saved contact do not stick across a rescore. Either hide/disable those actions with an explanation or persist an explicit manual override; do not break the contacts-always-win invariant.
+- [ ] **8.10 OTP quick-copy** — add a “Copy code” action to OTP notifications and bubbles, with careful Persian-digit and pattern detection.
+- [ ] **8.11 CI on push and pull requests** — the current workflows only run on tags. Add a `ci.yml` with `cargo fmt --check`, `cargo clippy`, `cargo test`, `bash -n scripts` and `./gradlew testDebugUnitTest` (JDK 25), with Gradle and Rust caching.
+- [ ] **8.12 Rust integration tests** — cover import/export/merge round-trips, batch-vs-single verdict parity, `explain_sms` vs `evaluate_sms` parity, and cache invalidation after `save_config`.
+- [ ] **8.13 Accessibility verification pass** — check TalkBack labels and 200% font scale for avatars, unread badges, swipe actions and the new spam explanation card.
+
+---
+
 ## Build order
 
 1. Rust core (`2.1`–`2.6`) → verify with `cargo test`
@@ -264,5 +287,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
+7. Improvement backlog (`8.1`–`8.13`) → start at `8.2` unless a higher-priority bug appears
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

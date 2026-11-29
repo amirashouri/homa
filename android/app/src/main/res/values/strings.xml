@@ -75,6 +75,12 @@
     <string name="delete_rule">Delete rule</string>
     <string name="spam_rule_saved">Rule updated and messages re-evaluated</string>
     <string name="spam_rule_deleted">Rule deleted and messages re-evaluated</string>
+    <string name="spam_digest_title">Spam blocked</string>
+    <string name="spam_digest_last_7_days">Last 7 days</string>
+    <string name="spam_digest_all_time">All time</string>
+    <string name="spam_digest_top_senders">Top senders</string>
+    <string name="spam_digest_message_count">%1$d messages</string>
+    <string name="spam_digest_hint">Tap to open · long-press to block</string>
     <string name="mark_as_spam">Mark as spam</string>
     <string name="block_sender">Block sender</string>
     <string name="delete_all_spam">Delete all spam</string>

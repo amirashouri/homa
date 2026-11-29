@@ -69,6 +69,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.homa.sms.R
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
+import com.homa.sms.data.SpamSenderRow
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.PermissionGroup
 import kotlinx.coroutines.delay
@@ -148,6 +149,24 @@ fun ConversationsScreen(
     val inboxUnread by viewModel.inboxUnread.collectAsState()
     val spamConversations by viewModel.spamConversations.collectAsState()
 
+    // The digest is three aggregate queries over the spam rows; only subscribe
+    // while the Spam tab is showing so a bulk import does not pay for them.
+    val spamBlockedRecently by if (isSpamTab) {
+        viewModel.spamBlockedRecently.collectAsState()
+    } else {
+        remember { mutableStateOf(0) }
+    }
+    val spamBlockedTotal by if (isSpamTab) {
+        viewModel.spamBlockedTotal.collectAsState()
+    } else {
+        remember { mutableStateOf(0) }
+    }
+    val topSpamSenders by if (isSpamTab) {
+        viewModel.topSpamSenders.collectAsState()
+    } else {
+        remember { mutableStateOf(emptyList<SpamSenderRow>()) }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.undo)
@@ -156,6 +175,7 @@ fun ConversationsScreen(
     val mutedMessage = stringResource(R.string.conversation_muted)
     val movedSpamMessage = stringResource(R.string.conversation_moved_spam)
     val movedInboxMessage = stringResource(R.string.conversation_moved_inbox)
+    val senderBlockedMessage = stringResource(R.string.sender_blocked)
 
     fun showUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
@@ -411,6 +431,31 @@ fun ConversationsScreen(
                         onToggleMute = onToggleMuteLambda,
                         onGoToInbox = onGoToInboxLambda,
                         onClearSearch = onClearSearchLambda,
+                        header = if (isSpamTab && !searchActive && !selectionMode) {
+                            {
+                                SpamDigestCard(
+                                    blockedRecently = spamBlockedRecently,
+                                    blockedTotal = spamBlockedTotal,
+                                    topSenders = topSpamSenders,
+                                    onOpenSender = { sender ->
+                                        onOpenThreadByAddress(sender.address)
+                                    },
+                                    onBlockSender = { sender ->
+                                        viewModel.blockSender(
+                                            sender.address,
+                                            sender.threadId,
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                senderBlockedMessage,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
             }

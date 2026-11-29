@@ -13,6 +13,7 @@ import com.homa.sms.data.ConversationRow
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
+import com.homa.sms.data.SpamSenderRow
 import com.homa.sms.data.effectiveUnread
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.ContactUtils
@@ -92,6 +93,22 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     val spamConversations: StateFlow<Int> = messages.observeSpamConversationCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /**
+     * Spam tab digest. The window starts when the screen is created; a long-lived
+     * process loses at most a few hours of rolling precision, which is fine for
+     * a "last 7 days" summary that refreshes whenever messages change.
+     */
+    val spamBlockedRecently: StateFlow<Int> = messages
+        .observeSpamBlockedSince(System.currentTimeMillis() - SPAM_DIGEST_WINDOW_MS)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val spamBlockedTotal: StateFlow<Int> = messages.observeSpamBlockedTotal()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val topSpamSenders: StateFlow<List<SpamSenderRow>> = messages
+        .observeTopSpamSenders(SPAM_DIGEST_TOP_SENDERS)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var pendingDeleteJob: Job? = null
     private var pendingDeleteTargets: List<Conversation> = emptyList()
@@ -402,6 +419,8 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val UNDO_WINDOW_MS = 4_000L
+        private const val SPAM_DIGEST_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
+        private const val SPAM_DIGEST_TOP_SENDERS = 5
     }
 }
 

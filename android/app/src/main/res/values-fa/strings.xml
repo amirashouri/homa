@@ -75,6 +75,12 @@
     <string name="delete_rule">حذف قانون</string>
     <string name="spam_rule_saved">قانون به‌روزرسانی و پیام‌ها دوباره ارزیابی شدند</string>
     <string name="spam_rule_deleted">قانون حذف و پیام‌ها دوباره ارزیابی شدند</string>
+    <string name="spam_digest_title">هرزنامه‌های مسدود</string>
+    <string name="spam_digest_last_7_days">۷ روز اخیر</string>
+    <string name="spam_digest_all_time">مجموع</string>
+    <string name="spam_digest_top_senders">فرستنده‌های اصلی</string>
+    <string name="spam_digest_message_count">%1$d پیام</string>
+    <string name="spam_digest_hint">برای باز کردن بزنید · برای مسدود کردن نگه دارید</string>
     <string name="mark_as_spam">علامت‌گذاری به‌عنوان اسپم</string>
     <string name="block_sender">مسدود کردن فرستنده</string>
     <string name="delete_all_spam">حذف همه اسپم‌ها</string>

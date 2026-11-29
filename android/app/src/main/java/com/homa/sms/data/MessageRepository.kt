@@ -34,6 +34,13 @@ class MessageRepository(private val context: Context) {
 
     fun observeSpamConversationCount(): Flow<Int> = dao.observeSpamConversationCount()
 
+    fun observeSpamBlockedSince(since: Long): Flow<Int> = dao.observeSpamBlockedSince(since)
+
+    fun observeSpamBlockedTotal(): Flow<Int> = dao.observeSpamBlockedTotal()
+
+    fun observeTopSpamSenders(limit: Int): Flow<List<SpamSenderRow>> =
+        dao.observeTopSpamSenders(limit)
+
     fun pagingThread(threadId: Long): PagingSource<Int, MessageEntity> = dao.pagingThread(threadId)
 
     fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity> =

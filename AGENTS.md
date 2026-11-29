@@ -219,7 +219,7 @@ Toolchain notes:
 | Notification permission UI | `ui/conversations/ConversationsScreen.kt` (`NotificationPermissionCard`) |
 | Message bubble actions | `ui/thread/MessageBubble.kt`, `ui/thread/MessageActionsSheet.kt` |
 | In-thread search and links | `ui/thread/ThreadSearchBar.kt`, `ui/thread/MessageText.kt`, `ui/common/MessageLinks.kt` |
-| Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt` |
+| Android conversation list | `ui/conversations/ConversationsScreen.kt`, `ConversationList.kt`, `ConversationActions.kt`, `SearchPanel.kt`, `SpamDigestCard.kt` |
 | Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
 | Android text direction (Persian RTL) | `ui/common/TextFieldStyles.kt`, `ui/thread/MessageBubble.kt`, `util/KeyboardLanguage.kt` |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `ui/rules/RuleEditorDialog.kt`, `ui/rules/RuleTarget.kt` |
