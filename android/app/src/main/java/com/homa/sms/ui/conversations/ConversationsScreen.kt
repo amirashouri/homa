@@ -8,8 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -443,8 +442,12 @@ private fun DefaultSmsCard(onRequestRole: () -> Unit) {
                         fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Top)
                     )
                     .using(
+                        // A tween keeps the fold to the same 220 ms as the fade.
+                        // A bouncy spring overshot and re-measured the whole page
+                        // (including the paging list below) for most of a second
+                        // every time the card collapsed.
                         SizeTransform(clip = false) { _, _ ->
-                            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 400f)
+                            tween(220, easing = LinearOutSlowInEasing)
                         }
                     )
             },
