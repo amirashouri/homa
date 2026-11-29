@@ -4,5 +4,5 @@
          fallback accent. -->
     <color name="widget_surface">#FFF0F4F2</color>
     <color name="widget_text">#FF1B1B1F</color>
-    <color name="widget_accent">#FF2E6B5E</color>
+    <color name="widget_accent">#FF006A71</color>
 </resources>

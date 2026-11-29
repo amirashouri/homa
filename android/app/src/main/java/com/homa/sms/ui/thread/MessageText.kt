@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -18,20 +19,50 @@ import com.homa.sms.ui.common.LinkKind
 import com.homa.sms.ui.common.MessageLink
 import com.homa.sms.ui.common.MessageLinks
 
+/**
+ * Builds the bubble text with highlighted search matches and tappable links.
+ *
+ * [textColor] is the bubble's own body colour, so links stay visible on both
+ * bubble sides instead of blending into the sent-bubble background.
+ */
 @Composable
-fun messageText(body: String, highlight: String): AnnotatedString {
+fun messageText(
+    body: String,
+    highlight: String,
+    textColor: Color,
+    incoming: Boolean,
+): AnnotatedString {
     val context = LocalContext.current
-    val linkColor = MaterialTheme.colorScheme.primary
-    val highlightColor = MaterialTheme.colorScheme.tertiaryContainer
+    val colors = MaterialTheme.colorScheme
+    // On a sent (primary) bubble the primary link colour would disappear into
+    // the background, so links borrow the bubble's own text colour and rely on
+    // the underline for affordance.
+    val linkColor = if (incoming) colors.primary else textColor
+    // Highlighted text uses the paired container/on-container roles: a lighter
+    // band with dark text in light mode and the reverse in dark mode. Merely
+    // tinting the background left white sent-bubble text unreadable on it.
+    val highlightColor = colors.tertiaryContainer
+    val highlightTextColor = colors.onTertiaryContainer
 
-    return remember(body, highlight, linkColor, highlightColor, context) {
+    return remember(
+        body,
+        highlight,
+        linkColor,
+        highlightColor,
+        highlightTextColor,
+        context,
+    ) {
         buildAnnotatedString {
             append(body)
 
             if (highlight.isNotBlank()) {
                 var index = body.indexOf(highlight, ignoreCase = true)
                 while (index >= 0) {
-                    addStyle(SpanStyle(background = highlightColor), index, index + highlight.length)
+                    addStyle(
+                        SpanStyle(background = highlightColor, color = highlightTextColor),
+                        index,
+                        index + highlight.length,
+                    )
                     index = body.indexOf(highlight, index + highlight.length, ignoreCase = true)
                 }
             }

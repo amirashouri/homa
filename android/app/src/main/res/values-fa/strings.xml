@@ -185,6 +185,8 @@
     <string name="layout_system">پیروی از سیستم</string>
     <string name="layout_rtl">راست به چپ</string>
     <string name="layout_ltr">چپ به راست</string>
+    <string name="wallpaper_colors">رنگ‌های تصویر پس‌زمینه</string>
+    <string name="wallpaper_colors_summary">به‌جای فیروزه‌ای هما، از رنگ‌های سیستم (اندروید ۱۲ به بالا) استفاده شود.</string>
 
     <string name="settings_filtering">فیلتر کردن</string>
     <string name="filter_rules_summary">فهرست فرستنده‌ها و کلیدواژه‌ها، اولویت و ورود/خروج</string>

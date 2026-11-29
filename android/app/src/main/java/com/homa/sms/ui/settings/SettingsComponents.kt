@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
@@ -12,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 
@@ -66,6 +69,43 @@ fun SettingsRow(
 }
 
 data class SettingOption<T>(val value: T, val label: String)
+
+/**
+ * List row with a switch. The whole row is toggleable with a Switch role so
+ * TalkBack announces the state and the touch target is the full row.
+ */
+@Composable
+fun SettingsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    summary: String? = null,
+    icon: ImageVector? = null,
+) {
+    ListItem(
+        content = { Text(title) },
+        supportingContent = if (summary != null) {
+            { Text(summary) }
+        } else {
+            null
+        },
+        leadingContent = if (icon != null) {
+            { Icon(icon, contentDescription = null) }
+        } else {
+            null
+        },
+        trailingContent = {
+            Switch(checked = checked, onCheckedChange = null)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                onValueChange = onCheckedChange,
+                role = Role.Switch,
+            ),
+    )
+}
 
 /** Single-choice dialog used for theme, font size, density and direction. */
 @Composable

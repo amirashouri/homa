@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun HomaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    // Wallpaper-derived Material You colours are opt-in: by default Homa keeps
+    // its own turquoise identity and only follows the system's light/dark mode.
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {

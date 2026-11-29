@@ -1,5 +1,6 @@
 package com.homa.sms.ui.settings
 
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -161,6 +163,15 @@ fun SettingsScreen(
                 icon = Icons.Default.SwapHoriz,
                 onClick = { dialog = SettingsDialog.LAYOUT },
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.wallpaper_colors),
+                    summary = stringResource(R.string.wallpaper_colors_summary),
+                    icon = Icons.Default.Palette,
+                    checked = settings.wallpaperColors,
+                    onCheckedChange = store::setWallpaperColors,
+                )
+            }
 
             HorizontalDivider()
 

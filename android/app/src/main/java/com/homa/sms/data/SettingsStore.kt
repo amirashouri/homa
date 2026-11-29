@@ -19,6 +19,9 @@ data class AppSettings(
     val fontScale: Float = 1f,
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val layoutMode: LayoutMode = LayoutMode.SYSTEM,
+    /** Android 12+ only: derive the palette from the wallpaper instead of the
+     *  Homa turquoise. Off by default so the brand stays recognisable. */
+    val wallpaperColors: Boolean = false,
     /** Messages older than this are pruned locally; 0 keeps everything. */
     val retentionDays: Int = 0,
 )
@@ -44,6 +47,8 @@ class SettingsStore private constructor(context: Context) {
 
     fun setLayoutMode(mode: LayoutMode) = update { it.copy(layoutMode = mode) }
 
+    fun setWallpaperColors(enabled: Boolean) = update { it.copy(wallpaperColors = enabled) }
+
     fun setRetentionDays(days: Int) =
         update { it.copy(retentionDays = days.coerceAtLeast(0)) }
 
@@ -53,6 +58,7 @@ class SettingsStore private constructor(context: Context) {
             fontScale = 1f,
             listDensity = ListDensity.COMFORTABLE,
             layoutMode = LayoutMode.SYSTEM,
+            wallpaperColors = false,
         )
     }
 
@@ -64,6 +70,7 @@ class SettingsStore private constructor(context: Context) {
             .putFloat(KEY_FONT_SCALE, next.fontScale)
             .putString(KEY_DENSITY, next.listDensity.name)
             .putString(KEY_LAYOUT, next.layoutMode.name)
+            .putBoolean(KEY_WALLPAPER_COLORS, next.wallpaperColors)
             .putInt(KEY_RETENTION, next.retentionDays)
             .apply()
         _settings.value = next
@@ -83,6 +90,7 @@ class SettingsStore private constructor(context: Context) {
             layoutMode = prefs.getString(KEY_LAYOUT, null)
                 ?.let { runCatching { LayoutMode.valueOf(it) }.getOrNull() }
                 ?: defaults.layoutMode,
+            wallpaperColors = prefs.getBoolean(KEY_WALLPAPER_COLORS, defaults.wallpaperColors),
             retentionDays = prefs.getInt(KEY_RETENTION, defaults.retentionDays)
                 .coerceAtLeast(0),
         )
@@ -94,6 +102,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_FONT_SCALE = "font_scale"
         private const val KEY_DENSITY = "list_density"
         private const val KEY_LAYOUT = "layout_mode"
+        private const val KEY_WALLPAPER_COLORS = "wallpaper_colors"
         private const val KEY_RETENTION = "retention_days"
 
         const val MIN_FONT_SCALE = 0.85f

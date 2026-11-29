@@ -117,7 +117,12 @@ fun MessageBubble(
                 )
             }
             Text(
-                text = messageText(message.body, highlightedQuery),
+                text = messageText(
+                    body = message.body,
+                    highlight = highlightedQuery,
+                    textColor = textColor,
+                    incoming = message.incoming,
+                ),
                 color = textColor,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     // A Persian message reads right to left inside its bubble even

@@ -186,6 +186,8 @@
     <string name="layout_system">Follow system</string>
     <string name="layout_rtl">Right to left</string>
     <string name="layout_ltr">Left to right</string>
+    <string name="wallpaper_colors">Wallpaper colors</string>
+    <string name="wallpaper_colors_summary">Use Android 12+ system colors instead of the Homa turquoise.</string>
 
     <string name="settings_filtering">Filtering</string>
     <string name="filter_rules_summary">Sender and keyword lists, priority, import and export</string>

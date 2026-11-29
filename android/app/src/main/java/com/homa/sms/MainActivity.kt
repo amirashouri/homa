@@ -45,7 +45,10 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            HomaTheme(darkTheme = darkTheme) {
+            HomaTheme(
+                darkTheme = darkTheme,
+                dynamicColor = settings.wallpaperColors,
+            ) {
                 LaunchedEffect(Unit) {
                     val missing = AppPermissions.startupGroups(applicationContext)
                     if (missing.isNotEmpty()) {

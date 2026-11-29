@@ -1,6 +1,8 @@
 package com.homa.sms.ui.thread
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +18,7 @@ import com.homa.sms.data.MessageStatus
 import com.homa.sms.ui.startsAtRightEdge
 import com.homa.sms.ui.textLayoutResult
 import com.homa.sms.ui.theme.HomaTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -157,6 +160,47 @@ class MessageBubbleTest {
         // 12dp bubble padding is the only gap; without the fix the text started
         // at the bubble's left edge, far from the timestamp below it.
         assertTrue(root.right - message.right < 20.dp)
+    }
+
+    @Test
+    fun `highlighted sent text swaps to the container pair`() {
+        val body = "پیام آزمایشی"
+        var onTertiaryContainer: Color? = null
+        var tertiaryContainer: Color? = null
+        compose.setContent {
+            HomaTheme(dynamicColor = false) {
+                onTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
+                tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+                MessageBubble(
+                    message = MessageEntity(
+                        id = 5,
+                        threadId = 3,
+                        address = "+989120000005",
+                        body = body,
+                        timestamp = 1_700_000_000_000L,
+                        isSpam = false,
+                        incoming = false,
+                        status = MessageStatus.SENT,
+                    ),
+                    showTimestamp = true,
+                    highlightedQuery = "آزمایشی",
+                    selected = false,
+                    onClick = {},
+                    onLongClick = {},
+                    onStatusClick = {},
+                )
+            }
+        }
+
+        val annotated = compose.onNodeWithText(body).textLayoutResult().layoutInput.text
+        val start = body.indexOf("آزمایشی")
+        val span = annotated.spanStyles.single {
+            it.start == start && it.end == start + "آزمایشی".length
+        }
+        // White onPrimary text over the light container was unreadable before;
+        // the span now carries its own paired foreground colour.
+        assertEquals(onTertiaryContainer, span.item.color)
+        assertEquals(tertiaryContainer, span.item.background)
     }
 
     @Test
