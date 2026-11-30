@@ -274,7 +274,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 - [ ] **8.9 Saved-contact block/spam consistency** — `SmsClassifier` forces contacts to `ALLOW`, so “Block” and “Move to spam” on a saved contact do not stick across a rescore. Either hide/disable those actions with an explanation or persist an explicit manual override; do not break the contacts-always-win invariant.
 - [ ] **8.10 OTP quick-copy** — add a “Copy code” action to OTP notifications and bubbles, with careful Persian-digit and pattern detection.
 - [ ] **8.11 CI on push and pull requests** — the current workflows only run on tags. Add a `ci.yml` with `cargo fmt --check`, `cargo clippy`, `cargo test`, `bash -n scripts` and `./gradlew testDebugUnitTest` (JDK 25), with Gradle and Rust caching.
-- [ ] **8.12 Rust integration tests** — cover import/export/merge round-trips, batch-vs-single verdict parity, `explain_sms` vs `evaluate_sms` parity, and cache invalidation after `save_config`.
+- [x] **8.12 Rust integration tests** — `homa_core/tests/` drives the public UniFFI surface: import/export/merge round-trips (including untouched on-disk files and idempotent normalized merges), batch-vs-single verdict parity across every decision branch, `explain_sms` vs `evaluate_sms` parity with the deciding rule, and cache invalidation through `save_config`, a newly created rules file and a deleted one. The `save_config` test pins the original size and mtime, so it only passes when the cache entry is really dropped.
 - [ ] **8.13 Accessibility verification pass** — check TalkBack labels and 200% font scale for avatars, unread badges, swipe actions and the new spam explanation card.
 
 ---
