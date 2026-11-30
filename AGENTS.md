@@ -251,6 +251,11 @@ Toolchain notes:
   otherwise the text is forced left-to-right and left-aligned. The composer also
   reads the IME language while it is focused and empty so a Persian keyboard
   starts the caret on the right; do not poll it while text is present.
+- Swiping a conversation row is touch-only: `ConversationRowItem` mirrors the
+  archive/delete actions as TalkBack custom actions and announces unread state,
+  so keep those in sync when adding another swipe action. `ContactAvatar` is
+  deliberately cleared from semantics — its monogram is decoration next to the
+  sender name, not a word to read.
 - iOS extensions are memory-constrained and time-limited; keep the extension
   path minimal and never add heavy work there.
 - The iOS filter extension only sees messages from senders **not in contacts**,

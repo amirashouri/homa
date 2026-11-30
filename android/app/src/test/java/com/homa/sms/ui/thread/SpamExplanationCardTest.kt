@@ -1,8 +1,15 @@
 package com.homa.sms.ui.thread
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.homa.sms.ui.theme.HomaTheme
 import org.junit.Assert.assertEquals
@@ -75,4 +82,55 @@ class SpamExplanationCardTest {
         compose.onNodeWithText("Edit rule").assertDoesNotExist()
         compose.onNodeWithText("Delete rule").assertDoesNotExist()
     }
+
+    @Test
+    fun `title is a heading so TalkBack can jump to the explanation`() {
+        compose.setContent {
+            HomaTheme(dynamicColor = false) {
+                SpamExplanationCard(
+                    state = blockedExplanation(),
+                    onEditRule = {},
+                    onDeleteRule = {},
+                    onNotSpam = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Blocked by your rules").assert(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        )
+    }
+
+    @Test
+    fun `card stays readable and all actions stay reachable at 200 percent font scale`() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                HomaTheme(dynamicColor = false) {
+                    SpamExplanationCard(
+                        state = blockedExplanation(),
+                        onEditRule = {},
+                        onDeleteRule = {},
+                        onNotSpam = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Blocked by your rules").assertIsDisplayed()
+        compose.onNodeWithText("«تخفیف * درصد»").assertIsDisplayed()
+        // The action row wraps instead of clipping the last button.
+        compose.onNodeWithText("Edit rule").assertIsDisplayed()
+        compose.onNodeWithText("Delete rule").assertIsDisplayed()
+        compose.onNodeWithText("Not spam").assertIsDisplayed()
+    }
+
+    private fun blockedExplanation() = SpamExplanationState(
+        FilterExplanation(
+            FilterVerdict.JUNK,
+            RuleMatchKind.BLACKLIST_CONTENT,
+            "c1",
+            "تخفیف * درصد",
+        ),
+    )
 }

@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +92,12 @@ fun ConversationRowItem(
     val selectLabel = stringResource(R.string.select_conversation)
     val selectedLabel = stringResource(R.string.conversation_selected)
     val notSelectedLabel = stringResource(R.string.conversation_not_selected)
+    val unreadLabel = stringResource(R.string.unread)
     val pinnedLabel = stringResource(R.string.pinned)
+    val archiveActionLabel = stringResource(
+        if (onArchive != null) R.string.archive else R.string.unarchive
+    )
+    val deleteActionLabel = stringResource(R.string.delete)
     var label by remember(conversation.address) {
         mutableStateOf(
             ContactUtils.cachedDisplayName(conversation.address) ?: conversation.address
@@ -173,6 +180,34 @@ fun ConversationRowItem(
                 .semantics {
                     if (selectionMode) {
                         stateDescription = if (selected) selectedLabel else notSelectedLabel
+                    } else if (conversation.unread) {
+                        // The dot below is visual only; TalkBack needs the state
+                        // as text, announced with the row.
+                        stateDescription = unreadLabel
+                    }
+                    // Swiping is touch-only and unavailable to TalkBack, so the
+                    // same archive/delete actions are exposed in the
+                    // accessibility action menu.
+                    val swipeActions = buildList {
+                        archiveAction?.let { action ->
+                            add(
+                                CustomAccessibilityAction(archiveActionLabel) {
+                                    action()
+                                    true
+                                }
+                            )
+                        }
+                        onDelete?.let { action ->
+                            add(
+                                CustomAccessibilityAction(deleteActionLabel) {
+                                    action()
+                                    true
+                                }
+                            )
+                        }
+                    }
+                    if (swipeActions.isNotEmpty()) {
+                        customActions = swipeActions
                     }
                 }
                 .padding(

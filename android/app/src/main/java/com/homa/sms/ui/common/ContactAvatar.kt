@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.homa.sms.ui.theme.HomaAvatarColors
@@ -32,6 +33,10 @@ import kotlinx.coroutines.withContext
 /**
  * Contact photo with a monogram fallback. The circle clip is symmetric, so it
  * stays correct in RTL layouts.
+ *
+ * Always shown next to the sender's name, so the avatar is decorative: without
+ * [clearAndSetSemantics] TalkBack reads the monogram letter as a stray word
+ * before the name.
  */
 @Composable
 fun ContactAvatar(
@@ -63,7 +68,10 @@ fun ContactAvatar(
     ]
 
     Box(
-        modifier = Modifier.size(size).clip(CircleShape),
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
