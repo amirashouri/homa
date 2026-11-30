@@ -87,6 +87,8 @@ fun ConversationsScreen(
     onOpenPermissions: () -> Unit,
     initialSpamTab: Boolean = false,
     initialSearch: Boolean = false,
+    /** Non-null only in debug builds; shows the SMS test lab in the top bar. */
+    onOpenTestLab: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewModel: ConversationsViewModel = viewModel()
@@ -301,6 +303,7 @@ fun ConversationsScreen(
                     onDeleteAll = { confirmDeleteAll = true },
                     onOpenRules = onOpenRules,
                     onOpenSettings = onOpenSettings,
+                    onOpenTestLab = onOpenTestLab,
                 )
             }
         },

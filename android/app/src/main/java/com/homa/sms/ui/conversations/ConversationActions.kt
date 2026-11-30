@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.homa.sms.R
+import com.homa.sms.ui.DebugLab
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,10 +42,16 @@ fun ConversationTopBar(
     onDeleteAll: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTestLab: (() -> Unit)? = null,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.app_name)) },
         actions = {
+            onOpenTestLab?.let { openLab ->
+                IconButton(onClick = openLab) {
+                    Icon(Icons.Default.Science, contentDescription = DebugLab.LABEL)
+                }
+            }
             IconButton(onClick = onSearch) {
                 Icon(
                     Icons.Default.Search,

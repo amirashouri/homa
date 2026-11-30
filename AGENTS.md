@@ -174,6 +174,35 @@ cd android && ./gradlew :app:generateBaselineProfile
 open ios/Homa.xcodeproj                    # Xcode
 ```
 
+### Fake SMS without a radio
+
+Debug builds add an in-app **Homa SMS Lab** (`app/src/debug/`), opened from the
+flask icon in the conversation-list and thread top bars. There is no second
+launcher entry: `DebugLab.intent` probes for
+`com.homa.sms.debug.SmsTestLabActivity`, which does not exist in release builds,
+so the icons disappear there.
+The lab injects messages through `IncomingSms`, the same contact-override → Rust
+classifier → Room/provider → notification path as `SMS_DELIVER`, so filtering,
+spam/inbox, notifications, blocking and the similar-sender offer can be tested
+without sending or receiving real SMS. The lab can seed rotating `983000…`
+senders, an OTP, an ad and a bank message, and reset only the demo
+messages/rules.
+
+```bash
+adb shell am start -n com.homa.sms/com.homa.sms.debug.SmsTestLabActivity \
+  --es sender 9830001234 --es body "test message" --ez auto true
+```
+
+The lab shortcuts PDU parsing. To exercise the real `SMS_DELIVER` receiver and
+multipart assembly, use an emulator's Extended Controls → Phone → Send SMS, or:
+
+```bash
+adb emu sms send 9830001234 "test message"
+```
+
+Both paths are fully local: no network, no carrier charges, and the lab and its
+manifest do not exist in release builds.
+
 CI (`.github/workflows/`) runs only on tag creation, not on pushes/PRs:
 - `ios-core.yml` (macOS) builds `HomaCore.xcframework` and attaches it to the tag release.
 - `android-release.yml` (Ubuntu, JDK 25 + cargo-ndk) builds the native libs, runs
@@ -207,7 +236,7 @@ Toolchain notes:
 | Change verdict priority | `homa_core/src/lib.rs` → `evaluate_sms` |
 | Change default rules | `FilterConfig::default`, `ConfigStore.defaultConfig`, Android rules UI |
 | Add a rule field | Rust model + regenerate bindings + update both UIs |
-| Android receive path | `SmsReceiver.kt` |
+| Android receive path | `SmsReceiver.kt`, `data/IncomingSms.kt` |
 | MMS unsupported notice | `MmsReceiver.kt`, `util/Notifications.kt` |
 | Thread actions / menus | `ui/thread/ThreadScreen.kt`, `ui/thread/ThreadMenus.kt` |
 | Spam explanation card | `ui/thread/SpamExplanationCard.kt`, `ui/thread/ThreadViewModel.kt` |
@@ -272,6 +301,13 @@ Toolchain notes:
   and it can only classify — it cannot delete or hide messages.
 - Android junk SMS is stored, written to `Telephony.Sms.Inbox`, marked
   `READ = 1`, and never notified. Do not change this without a product decision.
+- **Fake SMS injection is debug-only.** `IncomingSms.handle` is the non-PDU
+  receive path; `SmsReceiver` calls it after reassembling PDUs, and the debug
+  lab calls it directly. The lab has no launcher entry; `DebugLab.intent` probes
+  for the debug activity and the conversation/thread top bars show the flask
+  action only when it resolves, so that probe must stay tolerant of the
+  component being absent. Do not move the lab or its manifest into `main`; a
+  release build must never contain a component that writes fake conversations.
 - **MMS is unsupported by design.** Retrieval needs the carrier MMSC, which
   violates the no-network invariant. `MmsReceiver` posts a low-importance
   "MMS not supported" notification instead of silently dropping the WAP push;

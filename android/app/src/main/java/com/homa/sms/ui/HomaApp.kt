@@ -73,6 +73,11 @@ fun HomaApp(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+        // Null unless the debug lab is installed; the screens then simply hide
+        // the test-lab action.
+        val onOpenTestLab: (() -> Unit)? = remember(context) {
+            DebugLab.intent(context)?.let { intent -> { context.startActivity(intent) } }
+        }
         val draft = initialBody.orEmpty()
         val startDestination = when {
             initialThreadId > 0 -> "thread/$initialThreadId" +
@@ -117,6 +122,7 @@ fun HomaApp(
                         onOpenPermissions = { navController.navigate("settings/permissions") },
                         initialSpamTab = initialShortcut == SHORTCUT_OPEN_SPAM,
                         initialSearch = initialShortcut == SHORTCUT_SEARCH,
+                        onOpenTestLab = onOpenTestLab,
                     )
                 }
                 composable("archived") {
@@ -143,6 +149,7 @@ fun HomaApp(
                         threadId = entry.arguments?.getLong("threadId"),
                         initialDraft = Uri.decode(entry.arguments?.getString("draft").orEmpty()),
                         onBack = { navController.popBackStack() },
+                        onOpenTestLab = onOpenTestLab,
                     )
                 }
                 composable(
@@ -160,6 +167,7 @@ fun HomaApp(
                         address = Uri.decode(entry.arguments?.getString("address").orEmpty()),
                         initialDraft = Uri.decode(entry.arguments?.getString("draft").orEmpty()),
                         onBack = { navController.popBackStack() },
+                        onOpenTestLab = onOpenTestLab,
                     )
                 }
                 composable(

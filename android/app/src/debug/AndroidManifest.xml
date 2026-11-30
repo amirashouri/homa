@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only components. This file is never merged into a release build, so the
+  test lab cannot ship to users.
+
+  The lab has no launcher entry: it opens from the flask button in the app
+  (`HomaApp`), which only appears when this activity is installed. It stays
+  exported so a tester can also launch it directly from adb.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name=".debug.SmsTestLabActivity"
+            android:exported="true"
+            android:label="@string/lab_title"
+            android:theme="@style/Theme.Homa" />
+    </application>
+</manifest>

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -93,6 +94,7 @@ import com.homa.sms.R
 import com.homa.sms.data.DraftStore
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.ScheduledMessageEntity
+import com.homa.sms.ui.DebugLab
 import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
@@ -114,6 +116,8 @@ fun ThreadScreen(
     address: String? = null,
     initialDraft: String = "",
     onBack: () -> Unit,
+    /** Non-null only in debug builds; shows the SMS test lab in the top bar. */
+    onOpenTestLab: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -403,6 +407,11 @@ fun ThreadScreen(
                         }
                     },
                     actions = {
+                        onOpenTestLab?.let { openLab ->
+                            IconButton(onClick = openLab) {
+                                Icon(Icons.Default.Science, contentDescription = DebugLab.LABEL)
+                            }
+                        }
                         IconButton(onClick = { searchActive = true }) {
                             Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
                         }
