@@ -264,7 +264,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 > duplicated here. Pick from the top when work resumes.
 
 - [x] **8.1 Explain why a conversation is in Spam** — Android spam threads now show the deciding step and matched rule from `explain_sms`, with edit/delete rule and not-spam actions (`SpamExplanationCard`, `ThreadViewModel`, `RuleMatches`, shared `ruleMatchKindLabel`). Contacts are special-cased, and the copy says “latest message” instead of claiming a historical reason.
-- [ ] **8.2 Block similar senders** — offer a `StartsWith` sender rule (for example `983000`) after blocking a numeric shortcode, with a preview of the conversations it would affect. Iranian ad senders rotate their last digits, so exact sender blocking alone is ineffective; whitelist content still wins for OTP and bank messages. Touches `MessageActionsSheet`, `ConversationActions`, `ThreadViewModel`, `ConversationsViewModel` and `SenderAddress`.
+- [x] **8.2 Block similar senders** — after an exact block of a 9–11 digit numeric shortcode, the app offers a `StartsWith` rule for the shared prefix when another stored conversation matches it, previewing the count and up to three senders (`SenderAddress.similarPrefix`, `MessageDao.addressesWithPrefix`, `BlockSimilarSendersDialog`). Confirming marks every matching conversation blocked and writes one prefix rule; whitelist content rules still win for OTP and bank messages. The per-message actions sheet and the single-selection "Block" path share the flow, while multi-select stays exact. Unblocking the prefix rule in Settings restores every conversation it matched, and unblocking one thread adds an exact whitelist rule so the broader prefix rule cannot re-block it.
 - [x] **8.3 Spam digest and blocked statistics** — the Spam tab header now shows received spam blocked in the last 7 days, the stored total and the top five senders from `MessageDao` aggregates on existing columns (no schema change). Sender rows open the conversation on tap and write a blacklist rule on long press (`SpamDigestCard`, `ConversationsViewModel`). Outgoing replies are excluded from the counts.
 - [ ] **8.4 Separate spam retention** — add `spamRetentionDays` to `SettingsStore` and a spam-only prune in `BackupScreen`/`MessageRepository`: delete provider rows by id first, then Room, and keep inbox retention independent.
 - [ ] **8.5 iOS Persian localization** — `project.pbxproj` already lists `fa` in `knownRegions`, but there are no `.strings`/`.xcstrings` files, so the host UI is English-only. Add a String Catalog and localize the hardcoded SwiftUI strings, and optionally the display name.
@@ -287,6 +287,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
-7. Improvement backlog (`8.1`–`8.13`) → start at `8.2` unless a higher-priority bug appears
+7. Improvement backlog (`8.1`–`8.13`) → start at `8.4` unless a higher-priority bug appears
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

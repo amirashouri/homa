@@ -106,6 +106,17 @@ interface MessageDao {
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = :isSpam")
     suspend fun addresses(isSpam: Boolean): List<String>
 
+    /**
+     * Conversations whose sender starts with [prefix], for the "block similar
+     * senders" preview and bulk action. The repository escapes `LIKE`
+     * metacharacters, so a manually typed prefix cannot match extra senders.
+     */
+    @Query(
+        "SELECT address, MAX(threadId) AS threadId FROM messages " +
+            "WHERE address LIKE :prefix || '%' ESCAPE '\\' GROUP BY address ORDER BY address"
+    )
+    suspend fun addressesWithPrefix(prefix: String): List<SenderPrefixMatch>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(message: MessageEntity): Long
 

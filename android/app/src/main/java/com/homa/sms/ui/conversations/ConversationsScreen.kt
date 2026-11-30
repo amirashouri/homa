@@ -166,6 +166,7 @@ fun ConversationsScreen(
     } else {
         remember { mutableStateOf(emptyList<SpamSenderRow>()) }
     }
+    val similarSenderOffer by viewModel.similarSenderOffer.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -469,6 +470,18 @@ fun ConversationsScreen(
             onConfirm = {
                 confirmDeleteAll = false
                 if (isSpamTab) viewModel.deleteAllSpam() else viewModel.deleteAllInbox()
+            },
+        )
+    }
+
+    similarSenderOffer?.let { offer ->
+        val blockedMessage = stringResource(R.string.block_similar_blocked, offer.prefix)
+        BlockSimilarSendersDialog(
+            offer = offer,
+            onDismiss = viewModel::dismissSimilarSenderOffer,
+            onConfirm = {
+                viewModel.blockSimilarSenders()
+                scope.launch { snackbarHostState.showSnackbar(blockedMessage) }
             },
         )
     }

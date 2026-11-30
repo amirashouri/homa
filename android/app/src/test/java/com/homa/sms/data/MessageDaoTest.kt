@@ -154,6 +154,20 @@ class MessageDaoTest {
         assertEquals(listOf(NUMBER_B), dao.observeTopSpamSenders(limit = 1).first().map { it.address })
     }
 
+    @Test
+    fun `similar sender prefixes group conversations by address`() = runBlocking {
+        dao.insert(message(address = "9830001234", threadId = 5, body = "one", timestamp = 10))
+        dao.insert(message(address = "9830001234", threadId = 5, body = "two", timestamp = 20))
+        dao.insert(message(address = "9830005678", threadId = 6, body = "three", timestamp = 30))
+        dao.insert(message(address = "9831119999", threadId = 7, body = "other", timestamp = 40))
+        dao.insert(message(address = NUMBER_A, threadId = 8, body = "mobile", timestamp = 50))
+
+        val matches = dao.addressesWithPrefix("983000")
+
+        assertEquals(listOf("9830001234", "9830005678"), matches.map { it.address })
+        assertEquals(listOf(5L, 6L), matches.map { it.threadId })
+    }
+
     private fun message(
         address: String,
         threadId: Long,

@@ -13,12 +13,15 @@ import com.homa.sms.data.ConversationRow
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
 import com.homa.sms.data.SearchHistory
+import com.homa.sms.data.SimilarSenderOffer
 import com.homa.sms.data.SpamSenderRow
 import com.homa.sms.data.effectiveUnread
+import com.homa.sms.data.similarSenderOffer
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.DefaultSms
 import com.homa.sms.util.PermissionGroup
+import com.homa.sms.util.SenderAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -85,6 +88,13 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches
+
+    /**
+     * Set when an exact block targeted a rotating shortcode and other
+     * conversations share its prefix; the screen shows the offer as a dialog.
+     */
+    private val _similarSenderOffer = MutableStateFlow<SimilarSenderOffer?>(null)
+    val similarSenderOffer: StateFlow<SimilarSenderOffer?> = _similarSenderOffer
 
     val searchQuery: StateFlow<String> = query
 
@@ -312,12 +322,48 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     fun blockSender(address: String, threadId: Long = 0L) = viewModelScope.launch {
         messages.blockAddress(address, threadId)
         addSenderRule(address, whitelist = false)
+        _similarSenderOffer.value = similarSenderOfferFor(address)
     }
 
-    fun blockSenders(conversations: List<Conversation>) = viewModelScope.launch {
-        conversations.forEach { conversation ->
-            messages.blockAddress(conversation.address, conversation.threadId)
-            addSenderRule(conversation.address, whitelist = false)
+    /**
+     * Applies the pending prefix offer: blocks every matching conversation and
+     * writes one `StartsWith` blacklist rule. Whitelist content rules are left
+     * alone, so OTP and bank messages from those senders still win.
+     */
+    fun blockSimilarSenders() {
+        val offer = _similarSenderOffer.value ?: return
+        _similarSenderOffer.value = null
+        viewModelScope.launch {
+            runCatching {
+                messages.addressesWithPrefix(offer.prefix).forEach { match ->
+                    messages.blockAddress(match.address, match.threadId)
+                }
+                addSenderRule(
+                    offer.prefix,
+                    whitelist = false,
+                    matchType = SenderMatchType.STARTS_WITH,
+                )
+            }
+        }
+    }
+
+    fun dismissSimilarSenderOffer() {
+        _similarSenderOffer.value = null
+    }
+
+    fun blockSenders(conversations: List<Conversation>) {
+        // A single row behaves like the row menu: blocking it may also offer a
+        // prefix rule for the rotating shortcode.
+        if (conversations.size == 1) {
+            val only = conversations.single()
+            blockSender(only.address, only.threadId)
+            return
+        }
+        viewModelScope.launch {
+            conversations.forEach { conversation ->
+                messages.blockAddress(conversation.address, conversation.threadId)
+                addSenderRule(conversation.address, whitelist = false)
+            }
         }
     }
 
@@ -364,15 +410,31 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Internals ----------------------------------------------------------
 
-    private suspend fun addSenderRule(address: String, whitelist: Boolean) {
+    /**
+     * Preview for [address]'s rotating prefix, or null when an exact rule is
+     * enough (named sender, phone number, no other matching conversation).
+     */
+    private suspend fun similarSenderOfferFor(address: String): SimilarSenderOffer? {
+        val prefix = SenderAddress.similarPrefix(address) ?: return null
+        val others = runCatching {
+            messages.addressesWithPrefix(prefix).filter { it.address != address }
+        }.getOrDefault(emptyList())
+        return similarSenderOffer(prefix, others)
+    }
+
+    private suspend fun addSenderRule(
+        address: String,
+        whitelist: Boolean,
+        matchType: SenderMatchType = SenderMatchType.EXACT,
+    ) {
         runCatching {
             val current = rules.load()
             val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
-            if (list.any { it.pattern == address }) return
+            if (list.any { it.pattern == address && it.matchType == matchType }) return
             val rule = SenderRule(
                 id = UUID.randomUUID().toString(),
                 pattern = address,
-                matchType = SenderMatchType.EXACT,
+                matchType = matchType,
             )
             rules.save(
                 if (whitelist) {

@@ -223,6 +223,7 @@ Toolchain notes:
 | Android message composer / underline text fields | `ui/common/TextFieldStyles.kt` (`MessageComposerField`, `UnderlinedTextField`) |
 | Android text direction (Persian RTL) | `ui/common/TextFieldStyles.kt`, `ui/thread/MessageBubble.kt`, `util/KeyboardLanguage.kt` |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `ui/rules/RuleEditorDialog.kt`, `ui/rules/RuleTarget.kt` |
+| Block similar senders / prefix blocks | `util/SenderAddress.kt`, `data/SimilarSenderOffer.kt`, `ui/conversations/BlockSimilarSendersDialog.kt`, `ui/settings/BlockedSendersViewModel.kt` |
 | Android settings screen | `ui/settings/SettingsScreen.kt`, `data/SettingsStore.kt` |
 | Android permission onboarding | `ui/settings/PermissionsScreen.kt`, `util/AppPermissions.kt`, `util/DefaultSms.kt` |
 | Android filter sandbox | `ui/settings/FilterSandboxScreen.kt` (Rust `explain_sms`) |
@@ -256,6 +257,15 @@ Toolchain notes:
   so keep those in sync when adding another swipe action. `ContactAvatar` is
   deliberately cleared from semantics — its monogram is decoration next to the
   sender name, not a word to read.
+- **A `StartsWith` sender rule is a prefix block, not a conversation flag.**
+  "Block similar senders" is offered only after an exact block of a 9–11 digit
+  numeric shortcode and only when another stored conversation shares the prefix
+  (`SenderAddress.similarPrefix`). It writes one blacklist `StartsWith` rule and
+  sets the blocked flag on every match; whitelist content still wins, so OTP and
+  bank messages stay allowed. Unblocking that rule from Settings must restore
+  every matched conversation (`BlockedSendersViewModel`), while unblocking one
+  thread adds an exact whitelist rule so the broader prefix rule cannot re-block
+  that sender.
 - iOS extensions are memory-constrained and time-limited; keep the extension
   path minimal and never add heavy work there.
 - The iOS filter extension only sees messages from senders **not in contacts**,

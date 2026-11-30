@@ -98,6 +98,7 @@ import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.ui.conversations.BlockSimilarSendersDialog
 import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.SmsEncoding
@@ -141,6 +142,7 @@ fun ThreadScreen(
     val failedMessage by viewModel.failedMessage.collectAsState()
     val spamExplanation by viewModel.spamExplanation.collectAsState()
     val spamRuleEditor by viewModel.spamRuleEditor.collectAsState()
+    val similarSenderOffer by viewModel.similarSenderOffer.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -711,6 +713,10 @@ fun ThreadScreen(
                 selection[message.id] = message
                 actionMessage = null
             },
+            onBlock = {
+                viewModel.blockSender()
+                actionMessage = null
+            },
             onDetails = {
                 detailsMessage = message
                 actionMessage = null
@@ -743,6 +749,18 @@ fun ThreadScreen(
                 viewModel.saveSpamRule(pattern, matchType) {
                     scope.launch { snackbarHostState.showSnackbar(spamRuleSavedLabel) }
                 }
+            },
+        )
+    }
+
+    similarSenderOffer?.let { offer ->
+        val blockedMessage = stringResource(R.string.block_similar_blocked, offer.prefix)
+        BlockSimilarSendersDialog(
+            offer = offer,
+            onDismiss = viewModel::dismissSimilarSenderOffer,
+            onConfirm = {
+                viewModel.blockSimilarSenders()
+                scope.launch { snackbarHostState.showSnackbar(blockedMessage) }
             },
         )
     }

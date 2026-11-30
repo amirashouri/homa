@@ -62,6 +62,9 @@ class BlockedSendersViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Removes the sender rule, clears the thread block flag and returns the
      * conversation to the inbox so "Unblock" has a visible effect.
+     *
+     * A `StartsWith` rule covers many rotating senders, so every conversation
+     * it matched is restored rather than only its literal pattern.
      */
     fun unblock(rule: SenderRule) {
         viewModelScope.launch {
@@ -76,8 +79,15 @@ class BlockedSendersViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
             }
-            messages.unblockAddress(rule.pattern)
-            messages.setSpamForAddress(rule.pattern, isSpam = false)
+            if (rule.matchType == SenderMatchType.STARTS_WITH) {
+                messages.addressesWithPrefix(rule.pattern).forEach { match ->
+                    messages.unblockAddress(match.address)
+                    messages.setSpamForAddress(match.address, isSpam = false)
+                }
+            } else {
+                messages.unblockAddress(rule.pattern)
+                messages.setSpamForAddress(rule.pattern, isSpam = false)
+            }
             _blocked.value = load()
             MessageSync.requestSync(getApplication())
         }

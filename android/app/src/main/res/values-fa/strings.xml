@@ -83,6 +83,14 @@
     <string name="spam_digest_hint">برای باز کردن بزنید · برای مسدود کردن نگه دارید</string>
     <string name="mark_as_spam">علامت‌گذاری به‌عنوان اسپم</string>
     <string name="block_sender">مسدود کردن فرستنده</string>
+    <string name="block_similar_title">فرستنده‌های مشابه مسدود شوند؟</string>
+    <plurals name="block_similar_body">
+        <item quantity="one">یک گفتگوی دیگر با %2$s شروع می‌شود. همهٔ فرستنده‌هایی با این پیش‌شماره مسدود شوند؟</item>
+        <item quantity="other">%1$d گفتگوی دیگر با %2$s شروع می‌شود. همهٔ فرستنده‌هایی با این پیش‌شماره مسدود شوند؟</item>
+    </plurals>
+    <string name="block_similar_note">پیام‌های رمز، تأیید و بانکی همچنان با قواعد محتوایی مجاز می‌مانند.</string>
+    <string name="block_similar_confirm">مسدود کردن مشابه‌ها</string>
+    <string name="block_similar_blocked">فرستنده‌های با شروع %1$s مسدود شدند</string>
     <string name="delete_all_spam">حذف همه اسپم‌ها</string>
     <string name="delete_all_conversations">حذف همه گفتگوها</string>
     <string name="confirm_delete_title">گفتگوها حذف شوند؟</string>

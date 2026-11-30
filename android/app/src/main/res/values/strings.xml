@@ -83,6 +83,14 @@
     <string name="spam_digest_hint">Tap to open · long-press to block</string>
     <string name="mark_as_spam">Mark as spam</string>
     <string name="block_sender">Block sender</string>
+    <string name="block_similar_title">Block similar senders?</string>
+    <plurals name="block_similar_body">
+        <item quantity="one">%1$d more conversation starts with %2$s. Block every sender with this prefix?</item>
+        <item quantity="other">%1$d more conversations start with %2$s. Block every sender with this prefix?</item>
+    </plurals>
+    <string name="block_similar_note">OTP, verification and bank messages stay allowed by your content rules.</string>
+    <string name="block_similar_confirm">Block similar</string>
+    <string name="block_similar_blocked">Senders starting with %1$s blocked</string>
     <string name="delete_all_spam">Delete all spam</string>
     <string name="delete_all_conversations">Delete all conversations</string>
     <string name="confirm_delete_title">Delete conversations?</string>

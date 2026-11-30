@@ -3,6 +3,7 @@ package com.homa.sms.ui.thread
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -33,6 +34,7 @@ fun MessageActionsSheet(
     onDelete: () -> Unit,
     onDetails: () -> Unit,
     onSelect: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetAction(
@@ -59,6 +61,11 @@ fun MessageActionsSheet(
             icon = Icons.Default.Checklist,
             label = stringResource(R.string.select),
             onClick = onSelect,
+        )
+        SheetAction(
+            icon = Icons.Default.Block,
+            label = stringResource(R.string.block_sender),
+            onClick = onBlock,
         )
         SheetAction(
             icon = Icons.Default.Info,

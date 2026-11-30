@@ -141,6 +141,18 @@ class MessageRepository(private val context: Context) {
         threadDao.blockedAddresses()
     }
 
+    /** Conversations whose sender starts with [prefix], for block-similar. */
+    suspend fun addressesWithPrefix(prefix: String): List<SenderPrefixMatch> =
+        withContext(Dispatchers.IO) {
+            dao.addressesWithPrefix(escapeLike(prefix))
+        }
+
+    /** Escapes SQLite `LIKE` metacharacters so a prefix is matched literally. */
+    private fun escapeLike(text: String): String =
+        text.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+
     suspend fun setNotificationSound(address: String, enabled: Boolean) =
         withContext(Dispatchers.IO) {
             threadDao.setNotificationSoundForAddress(address, enabled)
