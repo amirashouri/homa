@@ -22,7 +22,7 @@ class ComposeSmsActivity : ComponentActivity() {
         }
         val body = intent?.getStringExtra("sms_body")
             ?: intent?.getStringExtra(Intent.EXTRA_TEXT)
-            ?: data?.getQueryParameter("body")
+            ?: queryParameter(data, "body")
 
         val open = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -36,10 +36,39 @@ class ComposeSmsActivity : ComponentActivity() {
 
     private fun recipientsFrom(uri: Uri?): List<String> {
         if (uri == null) return emptyList()
-        val raw = uri.schemeSpecificPart.substringBefore('?')
+        // `sms:0912…` and `smsto:0912…` have the number in the scheme-specific
+        // part; a hierarchical `sms://0912…` carries it in the authority (or the
+        // path, for the `sms:///0912…` form).
+        val raw = if (uri.isHierarchical) {
+            uri.path.orEmpty().ifBlank { uri.authority.orEmpty() }
+        } else {
+            uri.schemeSpecificPart.substringBefore('?')
+        }
         return Uri.decode(raw)
             .split(',', ';')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+    }
+
+    /**
+     * A parameter from the data URI, opaque or not.
+     *
+     * [Uri.getQueryParameter] throws `UnsupportedOperationException` on an
+     * opaque URI, and those are exactly the ones a compose intent uses
+     * (`smsto:0912…?body=hi`), so the parameters are read from the
+     * scheme-specific part there instead.
+     */
+    private fun queryParameter(uri: Uri?, name: String): String? {
+        if (uri == null) return null
+        val query = if (uri.isHierarchical) {
+            uri.encodedQuery
+        } else {
+            uri.schemeSpecificPart.substringAfter('?', "")
+                .takeIf { it.isNotEmpty() }
+        } ?: return null
+        return query.split('&')
+            .map { it.split('=', limit = 2) }
+            .firstOrNull { it.size == 2 && Uri.decode(it[0]) == name }
+            ?.let { Uri.decode(it[1]) }
     }
 }
