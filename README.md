@@ -37,6 +37,14 @@
 
 > اپراتورها و کسب‌وکارهای تبلیغاتی در ایران روزانه حجم انبوهی پیامک ناخواسته ارسال می‌کنند که حتی با لغو اشتراک هم متوقف نمی‌شوند. **هما** برای حل همین مشکل ساخته شده است: یک فیلتر سریع، دقیق، قابل شخصی‌سازی و صددرصد خصوصی.
 
+<p align="center">
+  <img src="assets/marketing/homa-post-fa.png" width="560" alt="تبلیغ بده، پیام بمونه — هما پیامک‌های تبلیغاتی را جدا می‌کند">
+</p>
+
+<p align="center">
+  <a href="assets/marketing/homa-demo-fa-vertical.mp4">▶ تماشای دموی ۲۲ ثانیه‌ای</a>
+</p>
+
 ## دانلود و نصب
 
 - **اندروید:** فایل نصب (APK) را مستقیماً [از این لینک دانلود کنید](https://github.com/amirashouri/homa/releases/latest/download/homa.apk)؛ این لینک همیشه به آخرین نسخهٔ منتشرشده اشاره می‌کند. توضیحات هر نسخه و سایر فایل‌ها در [صفحهٔ انتشارها (Releases)](https://github.com/amirashouri/homa/releases) است و خروجی خام ساخت هم در [گردش‌کار انتشار اندروید](https://github.com/amirashouri/homa/actions/workflows/android-release.yml) موجود است *(نیازمند اندروید ۸.۰ به بالا)*.
@@ -83,6 +91,10 @@
 - **آزمایشگر فیلتر (در iOS):** امکان تست عملکرد قوانین روی یک پیامک نمونه پیش از فعال‌سازی نهایی افزونه.
 
 ## سازوکار فیلتر پیامک‌ها
+
+<p align="center">
+  <img src="assets/marketing/homa-how-it-works-fa.png" width="720" alt="سازوکار تصمیم‌گیری هما در شش مرحله">
+</p>
 
 </div>
 

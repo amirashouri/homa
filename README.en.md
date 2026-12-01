@@ -31,6 +31,14 @@ Homa is a free, open-source app that separates unwanted advertising and spam SMS
 
 > Mobile carriers and businesses in Iran send huge volumes of unsolicited advertising SMS, often even after users opt out. Homa exists to fix that: a simple, configurable, completely private filter.
 
+<p align="center">
+  <img src="assets/marketing/homa-post-en.png" width="560" alt="Ads out. Messages in. — Homa separates advertising SMS from real messages">
+</p>
+
+<p align="center">
+  <a href="assets/marketing/homa-demo-en-square.mp4">▶ Watch the 22-second demo</a> (app UI is Persian)
+</p>
+
 ## Download
 
 - **Android:** [download the APK](https://github.com/amirashouri/homa/releases/latest/download/homa.apk) — that link always serves the newest release. Release notes and the other assets are on the [Releases page](https://github.com/amirashouri/homa/releases); raw build artifacts live in the [Android release workflow](https://github.com/amirashouri/homa/actions/workflows/android-release.yml). Android 8.0+ is required.
