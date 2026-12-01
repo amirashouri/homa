@@ -273,6 +273,16 @@ class MessageRepository(private val context: Context) {
         findThreadIdBlocking(address)
     }
 
+    /**
+     * True when Room already has rows for [threadId]. A provider thread id can
+     * arrive before the first message of a conversation has been linked, and
+     * loading that id would then show an empty thread even though the address
+     * has messages.
+     */
+    suspend fun hasMessagesForThread(threadId: Long): Boolean = withContext(Dispatchers.IO) {
+        threadId > 0 && dao.countForThread(threadId) > 0
+    }
+
     suspend fun addressForThread(threadId: Long): String? = withContext(Dispatchers.IO) {
         if (threadId <= 0) return@withContext null
         val fromProvider = try {
@@ -469,6 +479,15 @@ class MessageRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Writes the message to the Telephony provider and returns its row id.
+     *
+     * A `null` return means "no provider row", and so does a row id of 0: a
+     * device that is not the default SMS app can answer the insert with a
+     * no-op instead of throwing, and `providerId` is a unique index, so storing
+     * 0 would make every later message collide and abort the receive path
+     * before the notification is posted.
+     */
     private fun insertProviderInbox(address: String, body: String, date: Long, junk: Boolean): Long? {
         val values = ContentValues().apply {
             put(Telephony.Sms.ADDRESS, address)
@@ -483,6 +502,7 @@ class MessageRepository(private val context: Context) {
                 .insert(Telephony.Sms.Inbox.CONTENT_URI, values)
                 ?.lastPathSegment
                 ?.toLongOrNull()
+                ?.takeIf { it > 0 }
         } catch (_: Exception) {
             null
         }
@@ -508,6 +528,7 @@ class MessageRepository(private val context: Context) {
                 .insert(Telephony.Sms.Sent.CONTENT_URI, values)
                 ?.lastPathSegment
                 ?.toLongOrNull()
+                ?.takeIf { it > 0 }
         } catch (_: Exception) {
             null
         }

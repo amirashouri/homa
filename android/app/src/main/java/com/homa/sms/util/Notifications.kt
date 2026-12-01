@@ -77,7 +77,13 @@ object Notifications {
         val notificationId = threadNotificationId(address)
         val openThread = Intent(context, MainActivity::class.java).apply {
             this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (threadId > 0) putExtra("threadId", threadId) else putExtra("address", address)
+            // The address is always sent, even when the provider thread id is
+            // known: Room stores the address for every message, so it is the
+            // key the thread screen can always resolve. A thread id can still
+            // be 0 or not yet linked while the first message of a conversation
+            // is being written, and opening that id lands on an empty thread.
+            putExtra("address", address)
+            if (threadId > 0) putExtra("threadId", threadId)
         }
         val flagsUpdate = PendingIntent.FLAG_UPDATE_CURRENT
         val contentIntent = PendingIntent.getActivity(

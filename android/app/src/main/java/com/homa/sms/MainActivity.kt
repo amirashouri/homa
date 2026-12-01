@@ -11,10 +11,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.homa.sms.data.MessageSync
 import com.homa.sms.data.SettingsStore
 import com.homa.sms.data.ThemeMode
 import com.homa.sms.ui.HomaApp
+import com.homa.sms.ui.RouteRequest
 import com.homa.sms.ui.theme.HomaTheme
 import com.homa.sms.util.AppPermissions
 
@@ -28,15 +31,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * A destination requested from outside the app: a tapped notification, a
+     * share target, a compose intent or a launcher shortcut.
+     *
+     * This is navigation state rather than an "initial" value. A notification
+     * tapped while the app is already running arrives in [onNewIntent], and the
+     * same Activity has to navigate again. It is cleared once the navigation
+     * graph has consumed it, so rotating the screen does not replay a request
+     * the user has already navigated away from.
+     */
+    private var request by mutableStateOf<RouteRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val initialAddress = intent.getStringExtra("address")
-        val initialThreadId = intent.getLongExtra("threadId", -1L)
-        val initialAddresses = intent.getStringArrayListExtra("addresses").orEmpty()
-        val initialBody = intent.getStringExtra("body")
-        val initialShortcut = intent.getStringExtra("homaShortcut")
+        // On a restart the navigation state is restored, so the launch intent
+        // must not be replayed.
+        if (savedInstanceState == null) {
+            request = RouteRequest.from(intent)
+        }
 
         setContent {
             val settings by SettingsStore.get(applicationContext).settings.collectAsState()
@@ -60,11 +75,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 HomaApp(
-                    initialAddress = initialAddress,
-                    initialThreadId = initialThreadId,
-                    initialAddresses = initialAddresses,
-                    initialBody = initialBody,
-                    initialShortcut = initialShortcut,
+                    request = request,
+                    onRequestHandled = { request = null },
                 )
             }
         }
@@ -73,6 +85,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        recreate()
+        request = RouteRequest.from(intent)
     }
 }

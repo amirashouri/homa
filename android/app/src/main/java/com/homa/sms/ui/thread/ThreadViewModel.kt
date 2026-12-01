@@ -145,6 +145,15 @@ class ThreadViewModel(
             if (_recipient.value.isBlank() && threadId.value > 0) {
                 _recipient.value = repository.addressForThread(threadId.value).orEmpty()
             }
+            // A provider thread id can reach this screen before Room has linked
+            // the conversation's first message, which would render an empty
+            // thread even though the address has messages. Fall back to the
+            // address-keyed query, exactly like threadId 0 does.
+            if (threadId.value > 0 && _recipient.value.isNotBlank() &&
+                !repository.hasMessagesForThread(threadId.value)
+            ) {
+                threadId.value = 0L
+            }
             if (_recipient.value.isNotBlank()) {
                 // Capture the unread boundary before opening marks everything read.
                 _firstUnreadTimestamp.value = repository.firstUnreadTimestamp(_recipient.value)

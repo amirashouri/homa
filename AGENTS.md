@@ -374,6 +374,15 @@ Toolchain notes:
   `UnreadWidgetProvider` reads only Room and refreshes from
   `Notifications.refreshSummary`/`clearAll`; it must never touch the provider or
   the Rust core.
+- **Navigation Compose drops the arguments of a start destination.**
+  `NavGraph.findNode(route)` matches the route but throws away the parsed
+  arguments and calls `setGraph(graph, null)`, so `NavHost(startDestination =
+  "thread/11")` composed `ThreadScreen` with `threadId = 0` (and a
+  `threadByAddress/0912…` start with a blank address): an empty conversation,
+  a blank title, and nothing beneath it for the back arrow to pop. `MainActivity`
+  therefore keeps a disposable `RouteRequest` and `HomaApp` navigates to it once
+  the graph exists; `conversations` is always the start destination, so every
+  thread is pushed on top of the inbox and back always works.
 - **Undo is deferred, not stored.** Conversation deletes, message deletes and
   spam moves wait out the snackbar window (4 s) before committing, so Undo just
   cancels a pending job or applies the inverse spam action. Do not delete first

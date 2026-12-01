@@ -56,6 +56,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE threadId = :threadId ORDER BY timestamp DESC, id DESC")
     fun pagingThread(threadId: Long): PagingSource<Int, MessageEntity>
 
+    @Query("SELECT COUNT(*) FROM messages WHERE threadId = :threadId")
+    suspend fun countForThread(threadId: Long): Int
+
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY timestamp DESC, id DESC")
     fun pagingThreadByAddress(address: String): PagingSource<Int, MessageEntity>
 

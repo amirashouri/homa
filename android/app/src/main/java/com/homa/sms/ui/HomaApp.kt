@@ -1,14 +1,19 @@
 package com.homa.sms.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -40,13 +45,51 @@ private const val SHORTCUT_NEW_MESSAGE = "new_message"
 private const val SHORTCUT_OPEN_SPAM = "open_spam"
 private const val SHORTCUT_SEARCH = "search"
 
+/** The always-present root of the back stack. */
+private const val ROUTE_CONVERSATIONS = "conversations"
+
+/**
+ * A destination asked for from outside the app: a tapped notification, a share
+ * target, a compose intent or a launcher shortcut.
+ *
+ * The request is navigated to *after* the graph exists, never used as the
+ * graph's start destination. Navigation Compose resolves a start destination
+ * route with [androidx.navigation.NavGraph.findNode], which matches the route
+ * but throws the parsed arguments away and calls `setGraph(graph, null)`. So a
+ * start destination of `thread/11` opened the thread with `threadId = 0`, and
+ * `threadByAddress/0912…` opened it with a blank address: an empty thread with
+ * an empty title and nothing beneath it for the back arrow to pop.
+ */
+internal data class RouteRequest(
+    val route: String,
+    val openSpam: Boolean = false,
+    val openSearch: Boolean = false,
+) {
+    companion object {
+        fun from(intent: Intent?): RouteRequest? {
+            if (intent == null) return null
+            val shortcut = intent.getStringExtra("homaShortcut")
+            val route = startRoute(
+                initialAddress = intent.getStringExtra("address"),
+                initialThreadId = intent.getLongExtra("threadId", -1L),
+                initialAddresses = intent.getStringArrayListExtra("addresses").orEmpty(),
+                initialBody = intent.getStringExtra("body"),
+                initialShortcut = shortcut,
+            )
+            val openSpam = shortcut == SHORTCUT_OPEN_SPAM
+            val openSearch = shortcut == SHORTCUT_SEARCH
+            // A shortcut that only switches the inbox tab has no destination of
+            // its own, but it is still a request.
+            if (route == ROUTE_CONVERSATIONS && !openSpam && !openSearch) return null
+            return RouteRequest(route = route, openSpam = openSpam, openSearch = openSearch)
+        }
+    }
+}
+
 @Composable
-fun HomaApp(
-    initialAddress: String?,
-    initialThreadId: Long,
-    initialAddresses: List<String> = emptyList(),
-    initialBody: String? = null,
-    initialShortcut: String? = null,
+internal fun HomaApp(
+    request: RouteRequest? = null,
+    onRequestHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -69,28 +112,29 @@ fun HomaApp(
         LocalLayoutDirection provides direction,
         LocalDensity provides scaledDensity,
     ) {
-        val addresses = (initialAddresses + listOfNotNull(initialAddress))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
         // Null unless the debug lab is installed; the screens then simply hide
         // the test-lab action.
         val onOpenTestLab: (() -> Unit)? = remember(context) {
             DebugLab.intent(context)?.let { intent -> { context.startActivity(intent) } }
         }
-        val draft = initialBody.orEmpty()
-        val startDestination = when {
-            initialThreadId > 0 -> "thread/$initialThreadId" +
-                if (draft.isNotBlank()) "?draft=${Uri.encode(draft)}" else ""
-            addresses.size == 1 ->
-                "threadByAddress/${Uri.encode(addresses.first())}" +
-                    if (draft.isNotBlank()) "?draft=${Uri.encode(draft)}" else ""
-            addresses.size > 1 ->
-                "newMessage?body=${Uri.encode(draft)}&recipients=${Uri.encode(addresses.joinToString(","))}"
-            draft.isNotBlank() -> "newMessage?body=${Uri.encode(draft)}"
-            initialShortcut == SHORTCUT_NEW_MESSAGE -> "newMessage"
-            else -> "conversations"
+        // Every thread is opened by navigating from the inbox, so the arrow
+        // (and the system back gesture) always has somewhere to go. The
+        // fallback keeps back from ever becoming a no-op.
+        val onBackOrHome: () -> Unit = remember(navController) {
+            {
+                if (!navController.popBackStack()) {
+                    navController.navigate(ROUTE_CONVERSATIONS) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
         }
+
+        // The inbox tab a launcher shortcut asked for. Kept as screen state so
+        // clearing the consumed request does not lose it.
+        var spamTab by rememberSaveable { mutableStateOf(false) }
+        var searchTab by rememberSaveable { mutableStateOf(false) }
 
         val rtl = direction == LayoutDirection.Rtl
         // The backdrop is the colour every Scaffold paints. The page transition
@@ -103,13 +147,13 @@ fun HomaApp(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = startDestination,
+                startDestination = ROUTE_CONVERSATIONS,
                 enterTransition = { pagePushEnter(forward = true, rtl = rtl) },
                 exitTransition = { pagePushExit(forward = true, rtl = rtl) },
                 popEnterTransition = { pagePushEnter(forward = false, rtl = rtl) },
                 popExitTransition = { pagePushExit(forward = false, rtl = rtl) },
             ) {
-                composable("conversations") {
+                composable(ROUTE_CONVERSATIONS) {
                     ConversationsScreen(
                         onOpenThread = { id -> navController.navigate("thread/$id") },
                         onOpenThreadByAddress = { address ->
@@ -120,8 +164,8 @@ fun HomaApp(
                         onNewMessage = { navController.navigate("newMessage") },
                         onOpenSettings = { navController.navigate("settings") },
                         onOpenPermissions = { navController.navigate("settings/permissions") },
-                        initialSpamTab = initialShortcut == SHORTCUT_OPEN_SPAM,
-                        initialSearch = initialShortcut == SHORTCUT_SEARCH,
+                        initialSpamTab = spamTab,
+                        initialSearch = searchTab,
                         onOpenTestLab = onOpenTestLab,
                     )
                 }
@@ -148,7 +192,7 @@ fun HomaApp(
                     ThreadScreen(
                         threadId = entry.arguments?.getLong("threadId"),
                         initialDraft = Uri.decode(entry.arguments?.getString("draft").orEmpty()),
-                        onBack = { navController.popBackStack() },
+                        onBack = onBackOrHome,
                         onOpenTestLab = onOpenTestLab,
                     )
                 }
@@ -166,7 +210,7 @@ fun HomaApp(
                     ThreadScreen(
                         address = Uri.decode(entry.arguments?.getString("address").orEmpty()),
                         initialDraft = Uri.decode(entry.arguments?.getString("draft").orEmpty()),
-                        onBack = { navController.popBackStack() },
+                        onBack = onBackOrHome,
                         onOpenTestLab = onOpenTestLab,
                     )
                 }
@@ -200,11 +244,11 @@ fun HomaApp(
                             // scroll position and its ViewModel; navigating with an
                             // inclusive popUpTo tore all of that down and rebuilt
                             // the paging list from scratch just to show it again.
-                            // Only a share-intent launch that starts at the composer
-                            // has no list to pop back to, and then a fresh one is
-                            // pushed as before.
-                            if (!navController.popBackStack("conversations", inclusive = false)) {
-                                navController.navigate("conversations") {
+                            // The composer is now always pushed from the inbox, so
+                            // the list is always there to pop back to; the fallback
+                            // only covers an unexpected empty stack.
+                            if (!navController.popBackStack(ROUTE_CONVERSATIONS, inclusive = false)) {
+                                navController.navigate(ROUTE_CONVERSATIONS) {
                                     popUpTo(navController.graph.startDestinationId) { inclusive = true }
                                     launchSingleTop = true
                                 }
@@ -245,6 +289,60 @@ fun HomaApp(
                     AboutScreen(onBack = { navController.popBackStack() })
                 }
             }
+
+            // Navigate to the requested destination now that the graph exists.
+            // The request is disposable: clearing it stops a rotation from
+            // replaying it. `popUpTo` leaves the inbox directly beneath the
+            // requested screen, so the back arrow always leaves it.
+            LaunchedEffect(request) {
+                val target = request ?: return@LaunchedEffect
+                if (target.openSpam || target.openSearch) {
+                    spamTab = target.openSpam
+                    searchTab = target.openSearch
+                }
+                if (target.route != ROUTE_CONVERSATIONS) {
+                    navController.navigate(target.route) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                onRequestHandled()
+            }
         }
+    }
+}
+
+/**
+ * The route a request navigates to.
+ *
+ * A message notification sends the sender address together with the provider
+ * thread id. The address wins: Room stores it for every message, so the thread
+ * screen can always resolve it, while a thread id can still be 0 or not yet
+ * linked when the first message of a conversation is being written.
+ */
+internal fun startRoute(
+    initialAddress: String?,
+    initialThreadId: Long,
+    initialAddresses: List<String>,
+    initialBody: String?,
+    initialShortcut: String?,
+): String {
+    val addresses = (initialAddresses + listOfNotNull(initialAddress))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    val draft = initialBody.orEmpty()
+    return when {
+        addresses.size > 1 ->
+            "newMessage?body=${Uri.encode(draft)}" +
+                "&recipients=${Uri.encode(addresses.joinToString(","))}"
+        addresses.size == 1 ->
+            "threadByAddress/${Uri.encode(addresses.first())}" +
+                if (draft.isNotBlank()) "?draft=${Uri.encode(draft)}" else ""
+        initialThreadId > 0 -> "thread/$initialThreadId" +
+            if (draft.isNotBlank()) "?draft=${Uri.encode(draft)}" else ""
+        draft.isNotBlank() -> "newMessage?body=${Uri.encode(draft)}"
+        initialShortcut == SHORTCUT_NEW_MESSAGE -> "newMessage"
+        else -> "conversations"
     }
 }
