@@ -357,7 +357,7 @@ fun NewMessageScreen(
  * the contact rows scrolling behind it, translucent enough that they show
  * through.
  */
-private const val COMPOSER_FILL_ALPHA = 0.72f
+private const val COMPOSER_FILL_ALPHA = 0.92f
 
 /**
  * The SIM the message is sent on. Only shown with more than one active SIM;

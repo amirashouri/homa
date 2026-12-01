@@ -287,6 +287,14 @@ Toolchain notes:
   otherwise the text is forced left-to-right and left-aligned. The composer also
   reads the IME language while it is focused and empty so a Persian keyboard
   starts the caret on the right; do not poll it while text is present.
+- **The new-message composer floats over the contact list.** The pill uses a
+  translucent `containerColor` on purpose, and `NewMessageScreen` overlays it on
+  the `LazyColumn` and reserves its measured height as the list's bottom
+  `contentPadding` — without that padding the last contact ends up unreachable
+  under the composer. A lone control in `trailingContent` (the SIM chip) leaves
+  an empty full-width band above the pill that reads as an opaque card, so that
+  page passes it as `inlineTrailingContent` instead; the thread composer keeps
+  its counter/schedule/SIM row above the pill.
 - Swiping a conversation row is touch-only: `ConversationRowItem` mirrors the
   archive/delete actions as TalkBack custom actions and announces unread state,
   so keep those in sync when adding another swipe action. `ContactAvatar` is
