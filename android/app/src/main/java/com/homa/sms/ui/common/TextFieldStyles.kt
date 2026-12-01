@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,15 @@ import kotlinx.coroutines.delay
 /**
  * Borderless, pill-shaped composer matching the Google Messages send bar:
  * a filled rounded container with the send action sitting inside it.
+ *
+ * [trailingContent] sits in a row *above* the pill (counter, schedule, SIM on
+ * the thread screen, where several controls would squeeze the input if they
+ * were inside it). [inlineTrailingContent] goes *inside* the pill, just before
+ * the send button, for a single compact control such as the new-message SIM
+ * chip — a lone control in the row above reads as an empty full-width band.
+ *
+ * [containerColor] defaults to the opaque filled tone; a page that lets content
+ * scroll behind the composer passes a translucent colour instead.
  */
 @Composable
 fun MessageComposerField(
@@ -70,6 +80,7 @@ fun MessageComposerField(
     placeholder: String? = null,
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     // Multiline drafting: the keyboard's return key breaks the line instead of
     // sending, so a half-written message is never sent by accident. The pill's
     // send button stays the only way to send.
@@ -77,6 +88,7 @@ fun MessageComposerField(
     onImeAction: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
+    inlineTrailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
@@ -127,7 +139,7 @@ fun MessageComposerField(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(colors.surfaceContainerHighest)
+                            .background(containerColor)
                             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -155,6 +167,9 @@ fun MessageComposerField(
                                 )
                             }
                             innerTextField()
+                        }
+                        if (inlineTrailingContent != null) {
+                            inlineTrailingContent()
                         }
                         FilledIconButton(
                             onClick = onSend,

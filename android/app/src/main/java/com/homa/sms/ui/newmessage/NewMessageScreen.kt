@@ -54,12 +54,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -232,102 +235,129 @@ fun NewMessageScreen(
                 },
             )
 
+            // The composer floats over the contact list: its fill is
+            // translucent, so rows scroll behind it instead of stopping at a
+            // hard card, and the list reserves the composer's measured height
+            // so the last contact can still be scrolled clear of it.
+            var composerHeight by remember { mutableIntStateOf(0) }
+            val composerInset = with(LocalDensity.current) { composerHeight.toDp() } + 24.dp
             val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
-                if (typedNumber != null) {
-                    item(contentType = "typed-number") {
-                        RecipientRow(onClick = { viewModel.addTypedNumber() }) {
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = composerInset),
+                ) {
+                    if (typedNumber != null) {
+                        item(contentType = "typed-number") {
+                            RecipientRow(onClick = { viewModel.addTypedNumber() }) {
+                                Box(
+                                    modifier = Modifier.size(40.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                }
+                                Column {
+                                    Text(stringResource(R.string.send_to_number, typedNumber))
+                                    Text(
+                                        stringResource(R.string.add_recipient_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            Column {
-                                Text(stringResource(R.string.send_to_number, typedNumber))
+                        }
+                    }
+                    items(
+                        items = results,
+                        key = { it.number },
+                        contentType = { "contact" },
+                    ) { contact ->
+                        ContactRow(
+                            contact = contact,
+                            onClick = { viewModel.addContact(contact) },
+                        )
+                    }
+                    if (loaded && results.isEmpty() && typedNumber == null) {
+                        item(contentType = "contacts-permission") {
+                            if (contactsGranted) {
                                 Text(
-                                    stringResource(R.string.add_recipient_hint),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    stringResource(R.string.no_contacts_found),
+                                    modifier = Modifier.padding(24.dp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                ContactsPermissionCard(
+                                    onGrant = {
+                                        contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                    },
+                                    onOpenSettings = {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                                .apply {
+                                                    data = Uri.parse("package:${context.packageName}")
+                                                },
+                                        )
+                                    },
                                 )
                             }
                         }
                     }
                 }
-                items(
-                    items = results,
-                    key = { it.number },
-                    contentType = { "contact" },
-                ) { contact ->
-                    ContactRow(
-                        contact = contact,
-                        onClick = { viewModel.addContact(contact) },
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .onSizeChanged { composerHeight = it.height },
+                ) {
+                    MessageComposerField(
+                        value = body,
+                        onValueChange = viewModel::setBody,
+                        onSend = { viewModel.send(onSent) },
+                        sendEnabled = body.isNotBlank() && selected.isNotEmpty() && !sending,
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            .copy(alpha = COMPOSER_FILL_ALPHA),
+                        placeholder = stringResource(R.string.type_message),
+                        maxLines = 4,
+                        // Same control as the conversation composer, so a message
+                        // started here goes out on a SIM the user chose rather
+                        // than silently through the system default one. Inside
+                        // the pill: alone in the row above it, the chip left an
+                        // empty full-width band that read as a card over the list.
+                        inlineTrailingContent = if (sims.size > 1) {
+                            {
+                                SimSelector(
+                                    sims = sims,
+                                    selectedSubscriptionId = selectedSubscriptionId,
+                                    onSelect = viewModel::selectSubscription,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
-                if (loaded && results.isEmpty() && typedNumber == null) {
-                    item(contentType = "contacts-permission") {
-                        if (contactsGranted) {
-                            Text(
-                                stringResource(R.string.no_contacts_found),
-                                modifier = Modifier.padding(24.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            ContactsPermissionCard(
-                                onGrant = {
-                                    contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                },
-                                onOpenSettings = {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                            .apply {
-                                                data = Uri.parse("package:${context.packageName}")
-                                            },
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
-                MessageComposerField(
-                    value = body,
-                    onValueChange = viewModel::setBody,
-                    onSend = { viewModel.send(onSent) },
-                    sendEnabled = body.isNotBlank() && selected.isNotEmpty() && !sending,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = stringResource(R.string.type_message),
-                    maxLines = 4,
-                    // Same control as the conversation composer, so a message
-                    // started here goes out on a SIM the user chose rather
-                    // than silently through the system default one.
-                    trailingContent = if (sims.size > 1) {
-                        {
-                            SimSelector(
-                                sims = sims,
-                                selectedSubscriptionId = selectedSubscriptionId,
-                                onSelect = viewModel::selectSubscription,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
             }
         }
     }
 }
+
+/**
+ * Opacity of the floating composer: enough to keep the typed text legible over
+ * the contact rows scrolling behind it, translucent enough that they show
+ * through.
+ */
+private const val COMPOSER_FILL_ALPHA = 0.72f
 
 /**
  * The SIM the message is sent on. Only shown with more than one active SIM;
