@@ -27,12 +27,14 @@ class StartRouteTest {
         addresses: List<String> = emptyList(),
         body: String? = null,
         shortcut: String? = null,
+        compose: Boolean = false,
     ) = startRoute(
         initialAddress = address,
         initialThreadId = threadId,
         initialAddresses = addresses,
         initialBody = body,
         initialShortcut = shortcut,
+        compose = compose,
     )
 
     @Test
@@ -72,6 +74,42 @@ class StartRouteTest {
     }
 
     @Test
+    fun `a compose intent opens the composer even for one recipient`() {
+        assertEquals(
+            "newMessage?body=&recipients=09123456789",
+            route(address = "09123456789", addresses = listOf("09123456789"), compose = true),
+        )
+        assertEquals(
+            "newMessage?body=hi&recipients=09123456789%2CSnapp",
+            route(addresses = listOf("09123456789", "Snapp"), body = "hi", compose = true),
+        )
+    }
+
+    @Test
+    fun `a compose intent without a recipient is still not a destination`() {
+        assertEquals("conversations", route(compose = true))
+    }
+
+    @Test
+    fun `a notification tap keeps opening the thread even with the compose flag off`() {
+        assertEquals(
+            "threadByAddress/09123456789",
+            route(address = "09123456789", compose = false),
+        )
+    }
+
+    @Test
+    fun `the compose flag from the intent selects the composer`() {
+        val request = RouteRequest.from(
+            Intent()
+                .putExtra("address", "09123456789")
+                .putStringArrayListExtra("addresses", arrayListOf("09123456789"))
+                .putExtra("compose", true)
+        )
+        assertEquals("newMessage?body=&recipients=09123456789", request?.route)
+    }
+
+    @Test
     fun `share intents without a recipient open the composer with the body`() {
         assertEquals("newMessage?body=hello", route(body = "hello"))
     }
@@ -80,6 +118,19 @@ class StartRouteTest {
     fun `launcher shortcuts and plain launches keep their destinations`() {
         assertEquals("newMessage", route(shortcut = "new_message"))
         assertEquals("conversations", route())
+    }
+
+    @Test
+    fun `after sending, the conversation that was written to opens`() {
+        assertEquals("threadByAddress/09123456789", routeAfterSend(listOf("09123456789")))
+        assertEquals("threadByAddress/Snapp", routeAfterSend(listOf(" Snapp ")))
+    }
+
+    @Test
+    fun `a multi-recipient send has no single conversation to open`() {
+        assertNull(routeAfterSend(listOf("09123456789", "Snapp")))
+        assertNull(routeAfterSend(emptyList()))
+        assertNull(routeAfterSend(listOf("   ")))
     }
 
     @Test

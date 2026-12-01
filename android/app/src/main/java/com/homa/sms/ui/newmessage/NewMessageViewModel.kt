@@ -8,6 +8,7 @@ import com.homa.sms.data.MessageRepository
 import com.homa.sms.util.ContactEntry
 import com.homa.sms.util.ContactPicker
 import com.homa.sms.util.ContactUtils
+import com.homa.sms.util.SimInfo
 import com.homa.sms.util.SimUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -40,6 +42,7 @@ class NewMessageViewModel(
     private val _sending = MutableStateFlow(false)
     private val _loaded = MutableStateFlow(false)
     private val _subscriptionId = MutableStateFlow<Int?>(null)
+    private val _sims = MutableStateFlow<List<SimInfo>>(emptyList())
 
     /** Bumped when the contacts permission is granted, so the search reruns
      *  even though the query itself did not change. */
@@ -49,6 +52,24 @@ class NewMessageViewModel(
     val selected: StateFlow<List<ContactEntry>> = _selected
     val body: StateFlow<String> = _body
     val sending: StateFlow<Boolean> = _sending
+
+    /** The SIM the message goes out on; empty until READ_PHONE_STATE allows a
+     *  lookup, in which case the page hides the selector and [send] falls back
+     *  to the system default subscription. */
+    val sims: StateFlow<List<SimInfo>> = _sims
+    val selectedSubscriptionId: StateFlow<Int?> = _subscriptionId
+
+    /**
+     * The chosen recipient's existing conversation, when exactly one recipient
+     * is selected and it already has messages. Composing stays on this page;
+     * this only enables a shortcut to the thread, so history is one tap away.
+     */
+    val existingConversation: StateFlow<String?> = _selected
+        .map { it.singleOrNull()?.number }
+        .mapLatest { number ->
+            number?.takeIf { runCatching { repository.hasConversation(it) }.getOrDefault(false) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Whether the contact provider has been read once, so the page does not
      *  flash "no contacts found" while the first read is still in flight. */
@@ -67,7 +88,10 @@ class NewMessageViewModel(
         // that talks to the contacts or telephony providers has to stay off the
         // main thread: a cold subscription lookup there stalls the animation.
         viewModelScope.launch(Dispatchers.IO) {
+            val sims = SimUtils.active(app)
+            _sims.value = sims
             _subscriptionId.value = SimUtils.defaultSubscriptionId(app)
+                ?: sims.firstOrNull()?.subscriptionId
             val entries = initialAddresses
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
@@ -107,6 +131,10 @@ class NewMessageViewModel(
         _selected.value = _selected.value.filterNot {
             ContactPicker.sameNumber(it.number, address)
         }
+    }
+
+    fun selectSubscription(subscriptionId: Int) {
+        _subscriptionId.value = subscriptionId
     }
 
     fun setBody(value: String) {

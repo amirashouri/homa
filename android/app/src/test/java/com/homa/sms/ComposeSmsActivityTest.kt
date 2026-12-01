@@ -33,6 +33,8 @@ class ComposeSmsActivityTest {
         val next = started("smsto:09121234567")
         assertEquals(MainActivity::class.java.name, next.component?.className)
         assertEquals("09121234567", next.getStringExtra("address"))
+        // The host opens the compose page, not the recipient's thread.
+        assertEquals(true, next.getBooleanExtra("compose", false))
         assertEquals(listOf("09121234567"), next.getStringArrayListExtra("addresses"))
         assertNull(next.getStringExtra("body"))
     }

@@ -57,6 +57,7 @@ import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.DefaultSms
 import com.homa.sms.util.PermissionGroup
 import com.homa.sms.util.SenderAddress
+import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -374,6 +375,30 @@ fun SmsTestLabScreen(
             ) {
                 Text("Open Homa")
             }
+
+            HorizontalDivider()
+
+            Text("Send path", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(
+                onClick = {
+                    SmsSender.armDryRun()
+                    scope.launch {
+                        snackbar.showSnackbar("Dry run armed: the next send skips the carrier")
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Arm dry-run for the next send")
+            }
+            Text(
+                "A send from Homa's New Message page still writes its message row and " +
+                    "opens the conversation, but nothing goes to the carrier. The dry run " +
+                    "covers one send and expires after two minutes, so it can never swallow " +
+                    "a real message; debug builds only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             HorizontalDivider()
 

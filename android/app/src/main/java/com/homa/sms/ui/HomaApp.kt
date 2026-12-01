@@ -75,6 +75,7 @@ internal data class RouteRequest(
                 initialAddresses = intent.getStringArrayListExtra("addresses").orEmpty(),
                 initialBody = intent.getStringExtra("body"),
                 initialShortcut = shortcut,
+                compose = intent.getBooleanExtra("compose", false),
             )
             val openSpam = shortcut == SHORTCUT_OPEN_SPAM
             val openSearch = shortcut == SHORTCUT_SEARCH
@@ -238,16 +239,31 @@ internal fun HomaApp(
                         initialBody = Uri.decode(entry.arguments?.getString("body").orEmpty())
                             .takeIf { it.isNotBlank() },
                         onBack = { navController.popBackStack() },
-                        onSent = {
-                            // Return to the conversation list that is already in the
-                            // back stack. Popping keeps its composition state, its
-                            // scroll position and its ViewModel; navigating with an
-                            // inclusive popUpTo tore all of that down and rebuilt
-                            // the paging list from scratch just to show it again.
-                            // The composer is now always pushed from the inbox, so
-                            // the list is always there to pop back to; the fallback
-                            // only covers an unexpected empty stack.
-                            if (!navController.popBackStack(ROUTE_CONVERSATIONS, inclusive = false)) {
+                        onOpenConversation = { address ->
+                            navController.navigate("threadByAddress/${Uri.encode(address)}")
+                        },
+                        onSent = { sent ->
+                            val target = routeAfterSend(sent)
+                            if (target != null) {
+                                // Open the conversation the message went to. The
+                                // composer is replaced, so it is the inbox that
+                                // sits beneath the thread, and back leaves the
+                                // thread instead of returning to an empty new
+                                // message page. Popping only down to the inbox
+                                // also keeps its paging list and scroll position.
+                                navController.navigate(target) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        inclusive = false
+                                    }
+                                    launchSingleTop = true
+                                }
+                            } else if (
+                                !navController.popBackStack(ROUTE_CONVERSATIONS, inclusive = false)
+                            ) {
+                                // Several recipients each got their own SMS and
+                                // there is no single conversation to show, so go
+                                // back to the inbox that is already in the back
+                                // stack; the fallback only covers an empty stack.
                                 navController.navigate(ROUTE_CONVERSATIONS) {
                                     popUpTo(navController.graph.startDestinationId) { inclusive = true }
                                     launchSingleTop = true
@@ -320,12 +336,24 @@ internal fun HomaApp(
  * screen can always resolve it, while a thread id can still be 0 or not yet
  * linked when the first message of a conversation is being written.
  */
+/**
+ * The conversation to show after a successful send.
+ *
+ * A multi-recipient send writes one SMS per recipient, so there is no single
+ * conversation to open and the composer goes back to the inbox instead.
+ */
+internal fun routeAfterSend(addresses: List<String>): String? {
+    val address = addresses.singleOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return "threadByAddress/${Uri.encode(address)}"
+}
+
 internal fun startRoute(
     initialAddress: String?,
     initialThreadId: Long,
     initialAddresses: List<String>,
     initialBody: String?,
     initialShortcut: String?,
+    compose: Boolean = false,
 ): String {
     val addresses = (initialAddresses + listOfNotNull(initialAddress))
         .map { it.trim() }
@@ -333,6 +361,12 @@ internal fun startRoute(
         .distinct()
     val draft = initialBody.orEmpty()
     return when {
+        // A compose intent (call log, contacts, share sheet) writes a new
+        // message even for a single recipient, so it opens the compose page
+        // with that number already in it.
+        compose && addresses.isNotEmpty() ->
+            "newMessage?body=${Uri.encode(draft)}" +
+                "&recipients=${Uri.encode(addresses.joinToString(","))}"
         addresses.size > 1 ->
             "newMessage?body=${Uri.encode(draft)}" +
                 "&recipients=${Uri.encode(addresses.joinToString(","))}"

@@ -283,6 +283,15 @@ class MessageRepository(private val context: Context) {
         threadId > 0 && dao.countForThread(threadId) > 0
     }
 
+    /**
+     * True when [address] already has messages in the local mirror. Room also
+     * holds Homa's junk rows, so this is what decides whether the address has a
+     * conversation to open, matching what the thread screen would show.
+     */
+    suspend fun hasConversation(address: String): Boolean = withContext(Dispatchers.IO) {
+        address.isNotBlank() && dao.recentForAddress(address, 1).isNotEmpty()
+    }
+
     suspend fun addressForThread(threadId: Long): String? = withContext(Dispatchers.IO) {
         if (threadId <= 0) return@withContext null
         val fromProvider = try {

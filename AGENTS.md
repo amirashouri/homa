@@ -186,7 +186,12 @@ classifier → Room/provider → notification path as `SMS_DELIVER`, so filterin
 spam/inbox, notifications, blocking and the similar-sender offer can be tested
 without sending or receiving real SMS. The lab can seed rotating `983000…`
 senders, an OTP, an ad and a bank message, and reset only the demo
-messages/rules.
+messages/rules. Its "Arm dry-run for the next send" action makes the next send
+from Homa skip only the carrier dispatch (`SmsSender.consumeDryRun`), so the
+compose page still writes the message row and still hands off to the sent
+conversation; that covers the post-send navigation without a real SMS. The dry
+run is one-shot, expires after two minutes and is ignored outside debuggable
+builds.
 
 ```bash
 adb shell am start -n com.homa.sms/com.homa.sms.debug.SmsTestLabActivity \

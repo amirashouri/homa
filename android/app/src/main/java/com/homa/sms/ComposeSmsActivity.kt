@@ -28,6 +28,10 @@ class ComposeSmsActivity : ComponentActivity() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             addresses.firstOrNull()?.let { putExtra("address", it) }
             putStringArrayListExtra("addresses", ArrayList(addresses))
+            // A compose intent starts a message, so it opens the compose page
+            // with the recipient ready rather than the recipient's thread; the
+            // thread (when there is one) is a shortcut from there.
+            putExtra("compose", true)
             if (!body.isNullOrBlank()) putExtra("body", body)
         }
         startActivity(open)

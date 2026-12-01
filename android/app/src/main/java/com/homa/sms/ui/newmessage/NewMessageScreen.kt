@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -33,10 +34,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +77,7 @@ import com.homa.sms.ui.common.UnderlinedTextField
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.ContactEntry
 import com.homa.sms.util.PermissionGroup
+import com.homa.sms.util.SimInfo
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +86,8 @@ fun NewMessageScreen(
     initialAddresses: List<String> = emptyList(),
     initialBody: String? = null,
     onBack: () -> Unit,
+    /** Opens the single chosen recipient's existing conversation. */
+    onOpenConversation: (String) -> Unit = {},
     onSent: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -106,6 +113,9 @@ fun NewMessageScreen(
     val query by viewModel.query.collectAsState()
     val body by viewModel.body.collectAsState()
     val sending by viewModel.sending.collectAsState()
+    val sims by viewModel.sims.collectAsState()
+    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
+    val existingConversation by viewModel.existingConversation.collectAsState()
     val typedNumber = query.trim().takeIf { it.any(Char::isDigit) }
 
     // The contacts provider returns nothing without READ_CONTACTS, so the page
@@ -145,6 +155,18 @@ fun NewMessageScreen(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
                         )
+                    }
+                },
+                actions = {
+                    // Composing happens here; this is only a way back to the
+                    // history of the person being written to.
+                    existingConversation?.let { address ->
+                        IconButton(onClick = { onOpenConversation(address) }) {
+                            Icon(
+                                Icons.Default.Chat,
+                                contentDescription = stringResource(R.string.open_conversation),
+                            )
+                        }
                     }
                 },
             )
@@ -287,6 +309,59 @@ fun NewMessageScreen(
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = stringResource(R.string.type_message),
                     maxLines = 4,
+                    // Same control as the conversation composer, so a message
+                    // started here goes out on a SIM the user chose rather
+                    // than silently through the system default one.
+                    trailingContent = if (sims.size > 1) {
+                        {
+                            SimSelector(
+                                sims = sims,
+                                selectedSubscriptionId = selectedSubscriptionId,
+                                onSelect = viewModel::selectSubscription,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The SIM the message is sent on. Only shown with more than one active SIM;
+ * with one (or none, when READ_PHONE_STATE is denied) there is nothing to
+ * choose and the default subscription is used.
+ */
+@Composable
+private fun SimSelector(
+    sims: List<SimInfo>,
+    selectedSubscriptionId: Int?,
+    onSelect: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+        ) {
+            val label = sims.firstOrNull { it.subscriptionId == selectedSubscriptionId }?.label
+                ?: stringResource(R.string.sim_slot)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            sims.forEach { sim ->
+                DropdownMenuItem(
+                    text = { Text(sim.label) },
+                    onClick = {
+                        onSelect(sim.subscriptionId)
+                        open = false
+                    },
                 )
             }
         }
