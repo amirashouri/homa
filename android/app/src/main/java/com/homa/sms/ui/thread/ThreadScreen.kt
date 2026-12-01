@@ -100,6 +100,7 @@ import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.ui.common.showUndoSnackbar
 import com.homa.sms.ui.conversations.BlockSimilarSendersDialog
 import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.util.ContactUtils
@@ -318,7 +319,7 @@ fun ThreadScreen(
 
     fun showUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
-            val result = snackbarHostState.showSnackbar(message, actionLabel = undoLabel)
+            val result = snackbarHostState.showUndoSnackbar(message, undoLabel)
             if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }

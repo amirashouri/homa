@@ -35,6 +35,7 @@ import com.homa.sms.R
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
 import com.homa.sms.ui.common.LoadErrorState
+import com.homa.sms.ui.common.showUndoSnackbar
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,7 +57,7 @@ fun ArchivedScreen(
 
     fun showUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
-            val result = snackbarHostState.showSnackbar(message, actionLabel = undoLabel)
+            val result = snackbarHostState.showUndoSnackbar(message, undoLabel)
             if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }

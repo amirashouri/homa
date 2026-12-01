@@ -70,6 +70,7 @@ import com.homa.sms.R
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
 import com.homa.sms.data.SpamSenderRow
+import com.homa.sms.ui.common.showUndoSnackbar
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.PermissionGroup
 import kotlinx.coroutines.delay
@@ -182,11 +183,7 @@ fun ConversationsScreen(
 
     fun showUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = undoLabel,
-                withDismissAction = false,
-            )
+            val result = snackbarHostState.showUndoSnackbar(message, undoLabel)
             if (result == SnackbarResult.ActionPerformed) onUndo()
         }
     }

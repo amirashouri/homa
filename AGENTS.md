@@ -406,10 +406,15 @@ Toolchain notes:
   therefore keeps a disposable `RouteRequest` and `HomaApp` navigates to it once
   the graph exists; `conversations` is always the start destination, so every
   thread is pushed on top of the inbox and back always works.
-- **Undo is deferred, not stored.** Conversation deletes, message deletes and
-  spam moves wait out the snackbar window (4 s) before committing, so Undo just
-  cancels a pending job or applies the inverse spam action. Do not delete first
-  and try to restore afterwards.
+- **Undo is deferred, not stored.** Conversation and message deletes wait out
+  the snackbar window (4 s) before committing, so Undo just cancels a pending
+  job; a spam move applies immediately and Undo applies the inverse action and
+  swaps the sender rule. Do not delete first and try to restore afterwards. The
+  window must stay in sync with the bar: Material3 defaults `showSnackbar` to
+  `SnackbarDuration.Indefinite` whenever an action label is present, so undo
+  snackbars go through `ui/common/UndoSnackbar.kt` (`SnackbarDuration.Short`,
+  4 s). Otherwise the bar never leaves the screen and keeps offering an Undo
+  for a delete that already committed.
 - `cargo test` covers the Rust core; `android/app/src/test` holds JVM unit
   tests, including Robolectric DAO/receiver/Compose tests (run with
   `./gradlew testDebugUnitTest`). There are no instrumented Android or iOS
