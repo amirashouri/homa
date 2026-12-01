@@ -168,6 +168,74 @@ class MessageDaoTest {
         assertEquals(listOf(5L, 6L), matches.map { it.threadId })
     }
 
+    @Test
+    fun `optimistic sent never overwrites a result that arrived first`() = runBlocking {
+        val failed = dao.insert(
+            message(
+                address = NUMBER_A,
+                threadId = 1,
+                body = "not sent",
+                timestamp = 10,
+                incoming = false,
+                status = MessageStatus.FAILED,
+            )
+        )
+
+        // The send call returns after the radio already reported the failure.
+        dao.markSent(failed)
+
+        assertEquals(MessageStatus.FAILED, dao.findById(failed)?.status)
+    }
+
+    @Test
+    fun `a sent part repairs a failed row but a delivery report stays final`() = runBlocking {
+        val failed = dao.insert(
+            message(
+                address = NUMBER_A,
+                threadId = 1,
+                body = "part went out",
+                timestamp = 10,
+                incoming = false,
+                status = MessageStatus.FAILED,
+            )
+        )
+        val delivered = dao.insert(
+            message(
+                address = NUMBER_B,
+                threadId = 2,
+                body = "arrived",
+                timestamp = 20,
+                incoming = false,
+                status = MessageStatus.DELIVERED,
+            )
+        )
+
+        dao.confirmSent(failed)
+        dao.confirmSent(delivered)
+        dao.markFailed(delivered, errorCode = 1)
+
+        assertEquals(MessageStatus.SENT, dao.findById(failed)?.status)
+        assertEquals(MessageStatus.DELIVERED, dao.findById(delivered)?.status)
+    }
+
+    @Test
+    fun `a delivery report upgrades a failed message`() = runBlocking {
+        val id = dao.insert(
+            message(
+                address = NUMBER_A,
+                threadId = 1,
+                body = "late delivery",
+                timestamp = 10,
+                incoming = false,
+                status = MessageStatus.FAILED,
+            )
+        )
+
+        dao.markDelivered(id)
+
+        assertEquals(MessageStatus.DELIVERED, dao.findById(id)?.status)
+    }
+
     private fun message(
         address: String,
         threadId: Long,

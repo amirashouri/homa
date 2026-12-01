@@ -249,7 +249,7 @@ Toolchain notes:
 | Thread composer, drafts, scheduling | `ui/thread/ThreadScreen.kt`, `data/DraftStore.kt`, `SmsScheduler.kt` |
 | Contact picker / new message | `ui/newmessage/NewMessageScreen.kt`, `util/ContactPicker.kt` |
 | Dual SIM / SMS sending | `util/SimUtils.kt`, `util/SmsSender.kt`, `data/MessageRepository.kt` |
-| Delivery reports | `SmsStatusReceiver.kt`, `data/MessageDao.kt` |
+| Delivery reports | `SmsStatusReceiver.kt`, `util/SmsSendResults.kt`, `data/MessageDao.kt` |
 | Android notifications | `util/Notifications.kt`, `NotificationActionReceiver.kt`, `ui/thread/NotificationSettingsSheet.kt` |
 | Notification permission UI | `ui/conversations/ConversationsScreen.kt` (`NotificationPermissionCard`) |
 | Message bubble actions | `ui/thread/MessageBubble.kt`, `ui/thread/MessageActionsSheet.kt` |
@@ -369,9 +369,16 @@ Toolchain notes:
 - **Scheduled sends are alarm-backed, not a foreground service.** Exact
   alarms are used when the OS permits them and inexact alarms otherwise, so
   delivery can be delayed by Doze. `BootReceiver` restores pending alarms.
-- **Delivery reports arrive asynchronously.** `SmsStatusReceiver` updates the
-  message row; `MessageSync` must keep `DELIVERED` when the provider still
-  reports the SMS as `SENT`.
+- **Delivery reports arrive asynchronously.** `SmsStatusReceiver` applies them;
+  `MessageSync` must keep `DELIVERED` when the provider still reports the SMS as
+  `SENT`. Every part of a multipart message (any body over 70 UCS-2 characters,
+  which is most Persian text) reports separately through `SmsSendResults`, so
+  the row is only marked FAILED when *every* part failed — one bad part used to
+  show "Not sent" for a message the recipient had already received. A delivery
+  report never fails a message (it exists because the message left the device);
+  only `RESULT_OK` upgrades it to `DELIVERED`. The optimistic `markSent` after
+  dispatch promotes `PENDING` only, so a result that arrives first is not
+  erased.
 - **Drafts are SharedPreferences, not Room.** `DraftStore` keys by recipient
   address; sending clears the entry.
 - **Appearance and retention settings are SharedPreferences too** (`SettingsStore`).

@@ -7,6 +7,7 @@ import android.provider.Telephony
 import androidx.paging.PagingSource
 import com.homa.sms.ShareTargets
 import com.homa.sms.util.Notifications
+import com.homa.sms.util.SmsSendResults
 import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -192,7 +193,7 @@ class MessageRepository(private val context: Context) {
     suspend fun retryMessage(message: MessageEntity): Boolean = withContext(Dispatchers.IO) {
         if (message.incoming) return@withContext false
         dao.updateStatus(message.id, MessageStatus.PENDING, null)
-        return@withContext try {
+        try {
             val sent = SmsSender.send(
                 context = context,
                 address = message.address,
@@ -201,30 +202,24 @@ class MessageRepository(private val context: Context) {
                 subscriptionId = message.subscriptionId,
             )
             check(sent) { "SMS could not be dispatched" }
-            dao.updateStatus(message.id, MessageStatus.SENT, null)
-
-            if (message.providerId == null) {
-                val providerId = insertProviderSent(
-                    message.address,
-                    message.body,
-                    message.timestamp,
-                    message.subscriptionId,
-                )
-                if (providerId != null) {
-                    val meta = queryProviderMeta(providerId)
-                    dao.linkProvider(
-                        id = message.id,
-                        providerId = providerId,
-                        threadId = meta?.threadId?.takeIf { it > 0 } ?: message.threadId,
-                        subscriptionId = meta?.subscriptionId,
-                    )
-                }
-            }
-            true
         } catch (_: Exception) {
-            dao.updateStatus(message.id, MessageStatus.FAILED, null)
-            false
+            dao.markFailed(message.id, null)
+            return@withContext false
         }
+        dao.markSent(message.id)
+        if (message.providerId == null) {
+            runCatching {
+                mirrorSentMessage(
+                    localId = message.id,
+                    address = message.address,
+                    body = message.body,
+                    date = message.timestamp,
+                    subscriptionId = message.subscriptionId,
+                    threadId = message.threadId,
+                )
+            }
+        }
+        true
     }
 
     /** Newest received message, used to explain why a thread is in Spam. */
@@ -394,29 +389,45 @@ class MessageRepository(private val context: Context) {
                 subscriptionId = subscriptionId,
             )
             check(sent) { "SMS could not be dispatched" }
-            dao.updateStatus(localId, MessageStatus.SENT, null)
-            val providerId = insertProviderSent(address, body, date, subscriptionId)
-            if (providerId != null) {
-                val meta = queryProviderMeta(providerId)
-                dao.linkProvider(
-                    id = localId,
-                    providerId = providerId,
-                    threadId = meta?.threadId?.takeIf { it > 0 } ?: threadId,
-                    subscriptionId = meta?.subscriptionId,
-                )
-            }
         } catch (_: Exception) {
-            dao.updateStatus(localId, MessageStatus.FAILED, null)
+            dao.markFailed(localId, null)
+            return@withContext localId
         }
+        // The message is with the radio: nothing below may turn it into
+        // "Not sent". Mirroring is best effort (the provider may refuse writes).
+        dao.markSent(localId)
+        runCatching { mirrorSentMessage(localId, address, body, date, subscriptionId, threadId) }
         localId
     }
 
-    suspend fun markDelivered(messageId: Long) = withContext(Dispatchers.IO) {
-        dao.markDelivered(messageId)
+    /**
+     * Applies one part's sent result. A multipart message is divided on the
+     * UCS-2 limit and each part reports separately, so the row is only marked
+     * FAILED once every part failed; a single bad part used to show "Not sent"
+     * for messages that had already reached the recipient. See [SmsSendResults].
+     */
+    suspend fun recordSentResult(
+        messageId: Long,
+        partIndex: Int,
+        partCount: Int,
+        ok: Boolean,
+        errorCode: Int?,
+    ) = withContext(Dispatchers.IO) {
+        when (SmsSendResults.record(messageId, partIndex, partCount, ok)) {
+            SmsSendResults.Verdict.SENT -> dao.confirmSent(messageId)
+            SmsSendResults.Verdict.FAILED -> dao.markFailed(messageId, errorCode)
+            SmsSendResults.Verdict.PENDING -> Unit
+        }
     }
 
-    suspend fun markSendFailed(messageId: Long, errorCode: Int?) = withContext(Dispatchers.IO) {
-        dao.markFailed(messageId, errorCode)
+    /**
+     * Applies a delivery report. The report exists because the message left the
+     * device, so it never turns the row into "Not sent"; only a positive report
+     * proves delivery.
+     */
+    suspend fun recordDeliveryResult(messageId: Long, delivered: Boolean) = withContext(Dispatchers.IO) {
+        SmsSendResults.clear(messageId)
+        if (delivered) dao.markDelivered(messageId) else dao.confirmSent(messageId)
     }
 
     // ---- Scheduled messages -------------------------------------------------
@@ -486,6 +497,28 @@ class MessageRepository(private val context: Context) {
         } catch (_: Exception) {
             0L
         }
+    }
+
+    /**
+     * Writes the provider row for a message the radio accepted and links it to
+     * the local row, so the platform and the conversation list agree.
+     */
+    private suspend fun mirrorSentMessage(
+        localId: Long,
+        address: String,
+        body: String,
+        date: Long,
+        subscriptionId: Int?,
+        threadId: Long,
+    ) {
+        val providerId = insertProviderSent(address, body, date, subscriptionId) ?: return
+        val meta = queryProviderMeta(providerId)
+        dao.linkProvider(
+            id = localId,
+            providerId = providerId,
+            threadId = meta?.threadId?.takeIf { it > 0 } ?: threadId,
+            subscriptionId = meta?.subscriptionId,
+        )
     }
 
     /**

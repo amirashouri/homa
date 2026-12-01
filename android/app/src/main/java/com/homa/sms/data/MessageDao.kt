@@ -185,9 +185,36 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status, errorCode = :errorCode WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, errorCode: Int?)
 
+    /**
+     * Optimistic SENT once the message is handed to the radio. Only a row that
+     * is still PENDING is promoted: the sent/delivery broadcasts can arrive
+     * while the send call is still returning, and their result (FAILED or
+     * DELIVERED) is more accurate than this guess.
+     */
+    @Query(
+        "UPDATE messages SET status = 'SENT', errorCode = NULL " +
+            "WHERE id = :id AND status = 'PENDING'"
+    )
+    suspend fun markSent(id: Long)
+
+    /**
+     * SENT because the radio reported at least one part went out (or a
+     * delivery report arrived), so it may also repair a FAILED row. A delivery
+     * report is still the final word and is never overwritten here.
+     */
+    @Query(
+        "UPDATE messages SET status = 'SENT', errorCode = NULL " +
+            "WHERE id = :id AND status != 'DELIVERED'"
+    )
+    suspend fun confirmSent(id: Long)
+
+    /**
+     * A delivery report is proof the message arrived, so it also clears a
+     * FAILED status written from a spurious send result.
+     */
     @Query(
         "UPDATE messages SET status = 'DELIVERED', errorCode = NULL " +
-            "WHERE id = :id AND status IN ('PENDING', 'SENT')"
+            "WHERE id = :id AND status != 'DELIVERED'"
     )
     suspend fun markDelivered(id: Long)
 

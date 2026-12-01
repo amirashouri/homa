@@ -20,6 +20,7 @@ object SmsSender {
     const val ACTION_DELIVERED = "com.homa.sms.action.SMS_DELIVERED"
     const val EXTRA_MESSAGE_ID = "messageId"
     const val EXTRA_PART_INDEX = "partIndex"
+    const val EXTRA_PART_COUNT = "partCount"
 
     /**
      * Debug builds only: the SMS lab arms a single dry run so the send path
@@ -47,12 +48,13 @@ object SmsSender {
         val manager = managerFor(context, subscriptionId)
         val parts = manager.divideMessage(body)
         if (parts.isEmpty()) return false
+        SmsSendResults.begin(messageId, parts.size)
 
         val sentIntents = ArrayList<PendingIntent>(parts.size)
         val deliveryIntents = ArrayList<PendingIntent>(parts.size)
         parts.indices.forEach { index ->
-            sentIntents += pendingIntent(context, messageId, ACTION_SENT, index)
-            deliveryIntents += pendingIntent(context, messageId, ACTION_DELIVERED, index)
+            sentIntents += pendingIntent(context, messageId, ACTION_SENT, index, parts.size)
+            deliveryIntents += pendingIntent(context, messageId, ACTION_DELIVERED, index, parts.size)
         }
 
         if (parts.size > 1) {
@@ -119,11 +121,13 @@ object SmsSender {
         messageId: Long,
         action: String,
         partIndex: Int,
+        partCount: Int,
     ): PendingIntent {
         val intent = Intent(context, SmsStatusReceiver::class.java).apply {
             this.action = action
             putExtra(EXTRA_MESSAGE_ID, messageId)
             putExtra(EXTRA_PART_INDEX, partIndex)
+            putExtra(EXTRA_PART_COUNT, partCount)
         }
         val requestCode = (messageId * 31 + partIndex * 7 + action.hashCode()).toInt()
         return PendingIntent.getBroadcast(
