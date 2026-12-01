@@ -12,6 +12,10 @@ interface ThreadDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(thread: ThreadEntity): Long
 
+    /** Threads discovered by a provider import, inserted in one statement batch. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(threads: List<ThreadEntity>)
+
     @Query("SELECT * FROM threads")
     suspend fun allThreads(): List<ThreadEntity>
 

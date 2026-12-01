@@ -185,8 +185,9 @@ The lab injects messages through `IncomingSms`, the same contact-override → Ru
 classifier → Room/provider → notification path as `SMS_DELIVER`, so filtering,
 spam/inbox, notifications, blocking and the similar-sender offer can be tested
 without sending or receiving real SMS. The lab can seed rotating `983000…`
-senders, an OTP, an ad and a bank message, and reset only the demo
-messages/rules. Its "Arm dry-run for the next send" action makes the next send
+senders, an OTP, an ad and a bank message, reset only the demo messages/rules,
+and replay the first-import progress banner, which otherwise only appears on a
+fresh install. Its "Arm dry-run for the next send" action makes the next send
 from Homa skip only the carrier dispatch (`SmsSender.consumeDryRun`), so the
 compose page still writes the message row and still hands off to the sent
 conversation; that covers the post-send navigation without a real SMS. The dry
@@ -324,6 +325,13 @@ Toolchain notes:
   fingerprint (row count + highest `_id`); when it matches and no rescore is
   pending, the full read is skipped, but a full pass still runs at least once
   a day. Keep that fast path consistent with anything that reads the provider.
+  The pass that has no recorded `last_full_sync_at` yet is the first import (a
+  fresh install mirroring the whole history): it publishes
+  `MessageSync.importProgress` every 200 rows and clears it in a `finally`;
+  `HomaApp` renders that as `ImportProgressCard` above the navigation graph, so
+  the banner shows on every screen, not just the inbox. A fresh install's 9k-message
+  import takes several seconds inside one transaction, so the list stays empty
+  until it commits — that card is the only feedback.
 - **Baseline Profile is generated, not hand-written.** After changing the
   conversation list, thread screen, or startup path, rerun
   `./gradlew :app:generateBaselineProfile` on a device and commit the files in

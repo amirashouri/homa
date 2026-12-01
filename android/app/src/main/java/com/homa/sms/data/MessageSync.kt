@@ -18,10 +18,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uniffi.homa_core.FilterVerdict
+
+/**
+ * Progress of an import that fills Room from the provider. A first install has
+ * to mirror every message already on the device in one transaction, so the
+ * inbox shows this instead of a long blank list.
+ */
+data class ImportProgress(
+    /** Provider rows to reconcile, or 0 while the provider is still being read. */
+    val total: Int,
+    /** Rows reconciled so far. */
+    val done: Int,
+)
 
 /**
  * Mirrors the Telephony SMS provider into Room.
@@ -50,7 +65,18 @@ object MessageSync {
     private const val KEY_LAST_FULL_SYNC_AT = "last_full_sync_at"
     private const val FULL_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
+    /** How many rows are mirrored between two progress updates. */
+    private const val PROGRESS_STEP = 200
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _importProgress = MutableStateFlow<ImportProgress?>(null)
+
+    /**
+     * Non-null while the first import (the one that mirrors the history a fresh
+     * install has never seen) is running, so the inbox can show how far it got.
+     */
+    val importProgress: StateFlow<ImportProgress?> = _importProgress.asStateFlow()
     private val mutex = Mutex()
 
     @Volatile
@@ -120,6 +146,10 @@ object MessageSync {
                 throw e
             } catch (t: Throwable) {
                 Log.w(TAG, "SMS sync failed", t)
+            } finally {
+                // The banner must never outlive the import, not even when the
+                // provider read or a write throws.
+                _importProgress.value = null
             }
         }
     }
@@ -140,17 +170,33 @@ object MessageSync {
         val rescoreKey = rulesFingerprint?.let { "$it#${SmsClassifier.CLASSIFIER_VERSION}" }
         val rescoreNeeded = rescoreKey != null &&
             prefs.getString(KEY_RULES_FINGERPRINT, null) != rescoreKey
+        // No completed full pass yet: a fresh install mirroring the history that
+        // is already on the device. That is the pass worth showing progress for.
+        val firstImport = prefs.getLong(KEY_LAST_FULL_SYNC_AT, 0L) == 0L
 
         if (!rescoreNeeded && isProviderUnchanged(context, prefs)) {
             Log.d(TAG, "SMS provider unchanged; skipping full reconciliation")
             return
         }
 
+        val startedAt = SystemClock.elapsedRealtime()
+        if (firstImport) {
+            // The provider is still being read, so there is no count to show yet.
+            _importProgress.value = ImportProgress(total = 0, done = 0)
+        }
         val rows = queryProvider(context) ?: return
+        val readAt = SystemClock.elapsedRealtime()
+        if (firstImport) {
+            Log.i(TAG, "First import: mirroring ${rows.size} provider messages")
+            _importProgress.value = ImportProgress(total = rows.size, done = 0)
+        }
         val db = HomaDatabase.get(context)
         val dao = db.messageDao()
         val threadDao = db.threadDao()
         val classifier = SmsClassifier(context)
+        // Counted for the timing line: a rewrite that inserts nothing is a very
+        // different cost from a first import that inserts the whole history.
+        var inserted = 0
 
         db.withTransaction {
             // Load the local mirror once. The previous implementation did two
@@ -165,7 +211,16 @@ object MessageSync {
             }
 
             val seenProviderIds = HashSet<Long>(rows.size)
-            val latestThreadAddress = HashMap<Long, Pair<Long, String>>(rows.size)
+            // Newest message per thread, for threads that do not exist yet. The
+            // provider rows are ordered by date, so a thread's last row is its
+            // newest message: one reversed pass here keeps the pairing out of
+            // the reconcile loop, where it cost a Pair allocation per row.
+            val latestThreadAddress = HashMap<Long, String>()
+            for (row in rows.asReversed()) {
+                if (row.threadId > 0 && row.threadId !in latestThreadAddress) {
+                    latestThreadAddress[row.threadId] = row.address
+                }
+            }
             val newIncomingThreads = HashSet<Long>()
             // New rows are collected and evaluated in one batch after the loop;
             // until then these sets stand in for the maps so a duplicated
@@ -174,14 +229,26 @@ object MessageSync {
             val pendingProviderIds = HashSet<Long>()
             val pendingFingerprints = HashSet<String>()
 
-            for (row in rows) {
+            for ((index, row) in rows.withIndex()) {
                 seenProviderIds += row.id
                 val incoming = row.type == Telephony.Sms.MESSAGE_TYPE_INBOX
                 val status = statusFor(row.type)
-                val fingerprint = MessageFingerprint.of(row.address, row.body, row.date, incoming)
-                val existing = byProviderId[row.id] ?: byFingerprint[fingerprint]
+                // Look the row up by provider id first. That is the normal case
+                // and it needs no fingerprint, which matters: the fingerprint
+                // is a copy of the body, and a reconcile pass over 9k stored
+                // messages builds one per row when it is computed up front.
+                // Only a row Homa has never seen, or one the provider
+                // re-inserted under a new id, falls back to content identity.
+                var found = byProviderId[row.id]
+                if (found == null) {
+                    found = byFingerprint[
+                        MessageFingerprint.of(row.address, row.body, row.date, incoming),
+                    ]
+                }
+                val existing = found
 
                 if (existing == null) {
+                    val fingerprint = MessageFingerprint.of(row.address, row.body, row.date, incoming)
                     if (row.id in pendingProviderIds || fingerprint in pendingFingerprints) {
                         // The same provider message appears twice in this import.
                         // Keep the first copy; the fingerprint index allows one.
@@ -202,18 +269,27 @@ object MessageSync {
                     } else {
                         row.errorCode
                     }
-                    val changed = existing.providerId != row.id ||
+                    // The fingerprint is exactly these four fields, so comparing
+                    // them says the same thing without building the string.
+                    val sameContent = existing.address == row.address &&
+                        existing.body == row.body &&
+                        existing.timestamp == row.date &&
+                        existing.incoming == incoming
+                    val changed = !sameContent ||
+                        existing.providerId != row.id ||
                         existing.threadId != row.threadId ||
-                        existing.address != row.address ||
-                        existing.body != row.body ||
-                        existing.timestamp != row.date ||
                         existing.read != row.read ||
-                        existing.incoming != incoming ||
                         existing.status != mergedStatus ||
                         existing.subscriptionId != row.subscriptionId ||
                         existing.errorCode != mergedError ||
-                        existing.fingerprint != fingerprint
+                        existing.fingerprint == null
                     if (changed) {
+                        val fingerprint = if (sameContent) {
+                            existing.fingerprint
+                                ?: MessageFingerprint.of(row.address, row.body, row.date, incoming)
+                        } else {
+                            MessageFingerprint.of(row.address, row.body, row.date, incoming)
+                        }
                         dao.updateFromProvider(
                             id = existing.id,
                             providerId = row.id,
@@ -252,15 +328,16 @@ object MessageSync {
                     }
                 }
 
-                if (row.threadId > 0) {
-                    val latest = latestThreadAddress[row.threadId]
-                    if (latest == null || row.date >= latest.first) {
-                        latestThreadAddress[row.threadId] = row.date to row.address
+                if (firstImport) {
+                    val done = index + 1
+                    if (done % PROGRESS_STEP == 0 || done == rows.size) {
+                        _importProgress.value = ImportProgress(total = rows.size, done = done)
                     }
                 }
             }
 
             if (newRows.isNotEmpty()) {
+                inserted = newRows.size
                 // Messages that never went through SmsReceiver (history imported
                 // on first run, or an install that is not the default SMS app)
                 // are classified here, with the same contact override and
@@ -280,30 +357,29 @@ object MessageSync {
                         junkProviderIds += row.id
                     }
                 }
-                dao.insertAll(
-                    newRows.map { row ->
-                        val incoming = row.type == Telephony.Sms.MESSAGE_TYPE_INBOX
-                        MessageEntity(
-                            threadId = row.threadId,
-                            address = row.address,
-                            body = row.body,
-                            timestamp = row.date,
-                            isSpam = incoming && row.id in junkProviderIds,
-                            incoming = incoming,
-                            read = row.read,
-                            providerId = row.id,
-                            status = statusFor(row.type),
-                            subscriptionId = row.subscriptionId,
-                            errorCode = row.errorCode,
-                            fingerprint = MessageFingerprint.of(
-                                row.address,
-                                row.body,
-                                row.date,
-                                incoming,
-                            ),
-                        )
-                    }
-                )
+                val entities = newRows.map { row ->
+                    val incoming = row.type == Telephony.Sms.MESSAGE_TYPE_INBOX
+                    MessageEntity(
+                        threadId = row.threadId,
+                        address = row.address,
+                        body = row.body,
+                        timestamp = row.date,
+                        isSpam = incoming && row.id in junkProviderIds,
+                        incoming = incoming,
+                        read = row.read,
+                        providerId = row.id,
+                        status = statusFor(row.type),
+                        subscriptionId = row.subscriptionId,
+                        errorCode = row.errorCode,
+                        fingerprint = MessageFingerprint.of(
+                            row.address,
+                            row.body,
+                            row.date,
+                            incoming,
+                        ),
+                    )
+                }
+                dao.insertAll(entities)
             }
 
             val staleProviderIds = byProviderId.keys.filter { it !in seenProviderIds }
@@ -312,14 +388,18 @@ object MessageSync {
             }
 
             val localThreads = threadDao.allThreads().associateBy { it.threadId }
-            for ((threadId, latest) in latestThreadAddress) {
+            // Missing threads are inserted in one batch: a first import finds
+            // hundreds of them and a statement per thread added up.
+            val newThreads = ArrayList<ThreadEntity>(latestThreadAddress.size)
+            for ((threadId, address) in latestThreadAddress) {
                 val existing = localThreads[threadId]
                 if (existing == null) {
-                    threadDao.insertIgnore(ThreadEntity(threadId = threadId, address = latest.second))
-                } else if (existing.address != latest.second) {
-                    threadDao.updateAddress(threadId, latest.second)
+                    newThreads += ThreadEntity(threadId = threadId, address = address)
+                } else if (existing.address != address) {
+                    threadDao.updateAddress(threadId, address)
                 }
             }
+            if (newThreads.isNotEmpty()) threadDao.insertAllIgnore(newThreads)
             // A newly arrived message un-archives its conversation (7.2.7).
             for (threadId in newIncomingThreads) {
                 threadDao.setArchived(threadId, false)
@@ -337,7 +417,13 @@ object MessageSync {
             putLong(KEY_LAST_FULL_SYNC_AT, System.currentTimeMillis())
         }.apply()
 
-        Log.d(TAG, "Synced ${rows.size} provider messages")
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        Log.i(
+            TAG,
+            "Synced ${rows.size} provider messages (${inserted} new) in ${elapsed} ms " +
+                "(provider read ${readAt - startedAt} ms)" +
+                if (firstImport) " [first import]" else "",
+        )
     }
 
     /**

@@ -1,11 +1,14 @@
 package com.homa.sms.util
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
 import android.util.LruCache
+import androidx.core.content.ContextCompat
 
 object ContactUtils {
 
@@ -32,6 +35,41 @@ object ContactUtils {
             lookup(context, sender)?.use { it.count > 0 } ?: false
         } catch (_: SecurityException) {
             false
+        }
+    }
+
+    /**
+     * Every saved number's match keys, read in a single provider pass so a
+     * whole import can be answered from memory (see [SavedNumbers]).
+     *
+     * Returns an empty set when READ_CONTACTS is missing, which is also when a
+     * phone lookup would find nothing.
+     */
+    fun savedNumberKeys(context: Context): Set<String> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptySet()
+        }
+        return try {
+            val keys = HashSet<String>()
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val number = cursor.getString(0) ?: continue
+                    keys.addAll(SavedNumbers.keysOf(number))
+                }
+            }
+            keys
+        } catch (_: SecurityException) {
+            emptySet()
+        } catch (_: Exception) {
+            emptySet()
         }
     }
 

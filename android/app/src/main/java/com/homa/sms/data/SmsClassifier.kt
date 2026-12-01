@@ -3,6 +3,7 @@ package com.homa.sms.data
 import android.content.Context
 import android.util.Log
 import com.homa.sms.util.ContactUtils
+import com.homa.sms.util.SavedNumbers
 import uniffi.homa_core.FilterVerdict
 import uniffi.homa_core.SmsInput
 import uniffi.homa_core.evaluateSms
@@ -112,10 +113,24 @@ class SmsClassifier(context: Context) {
         if (verdictCache.size < MAX_CACHE_ENTRIES) verdictCache[key] = verdict == FilterVerdict.JUNK
     }
 
+    /**
+     * Every saved number, read once per instance. A phone lookup per sender was
+     * the single largest cost of a history import (569 distinct senders cost
+     * ~7 s on a device), so the contact list is indexed in one pass instead.
+     */
+    private val savedNumbers: Set<String> by lazy {
+        runCatching { ContactUtils.savedNumberKeys(appContext) }.getOrDefault(emptySet())
+    }
+
     private fun isSavedContact(sender: String): Boolean {
         contactCache[sender]?.let { return it }
-        val saved = runCatching { ContactUtils.isSavedContact(appContext, sender) }
-            .getOrDefault(false)
+        val saved = runCatching {
+            // The index rejects almost every sender without touching the
+            // contacts provider; a candidate is then confirmed with the same
+            // phone lookup the platform uses, so the verdict matches it exactly.
+            SavedNumbers.matches(sender, savedNumbers) &&
+                ContactUtils.isSavedContact(appContext, sender)
+        }.getOrDefault(false)
         if (contactCache.size < MAX_CACHE_ENTRIES) contactCache[sender] = saved
         return saved
     }

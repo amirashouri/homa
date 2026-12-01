@@ -49,9 +49,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.homa.sms.MainActivity
 import com.homa.sms.R
+import com.homa.sms.data.ImportProgress
 import com.homa.sms.data.IncomingSms
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.RulesRepository
+import com.homa.sms.ui.conversations.ImportProgressCard
 import com.homa.sms.util.AppPermissions
 import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.DefaultSms
@@ -59,6 +61,8 @@ import com.homa.sms.util.PermissionGroup
 import com.homa.sms.util.SenderAddress
 import com.homa.sms.util.SmsSender
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.homa_core.FilterVerdict
@@ -95,6 +99,9 @@ fun SmsTestLabScreen(
     var body by rememberSaveable { mutableStateOf(initialBody) }
     var busy by remember { mutableStateOf(false) }
     var autoConsumed by rememberSaveable { mutableStateOf(false) }
+    var previewProgress by remember { mutableStateOf<ImportProgress?>(null) }
+    var previewRunning by remember { mutableStateOf(false) }
+    var previewJob by remember { mutableStateOf<Job?>(null) }
     val results = remember { mutableStateListOf<LabResult>() }
 
     // Re-read role/permission state when the user comes back from Settings.
@@ -224,6 +231,41 @@ fun SmsTestLabScreen(
                 },
             )
         }
+    }
+
+    /**
+     * Replays the first-import banner with the states the real pass publishes:
+     * an indeterminate bar while the provider is read, then counted rows. The
+     * real pass only runs on a fresh install, so this is how the card can be
+     * looked at on a phone that already holds Homa's history.
+     */
+    fun previewImportBanner() {
+        previewJob?.cancel()
+        if (previewRunning) {
+            previewRunning = false
+            previewProgress = null
+            return
+        }
+        previewRunning = true
+        previewJob = scope.launch {
+            previewProgress = ImportProgress(total = 0, done = 0)
+            delay(900)
+            val total = 8_970
+            previewProgress = ImportProgress(total = total, done = 0)
+            var done = 0
+            while (done < total) {
+                delay(120)
+                done = (done + 420).coerceAtMost(total)
+                previewProgress = ImportProgress(total = total, done = done)
+            }
+            delay(1_200)
+            previewProgress = null
+            previewRunning = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { previewJob?.cancel() }
     }
 
     LaunchedEffect(autoInject, initialSender, initialBody) {
@@ -396,6 +438,27 @@ fun SmsTestLabScreen(
                     "opens the conversation, but nothing goes to the carrier. The dry run " +
                     "covers one send and expires after two minutes, so it can never swallow " +
                     "a real message; debug builds only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            HorizontalDivider()
+
+            Text("Import banner", style = MaterialTheme.typography.titleMedium)
+            previewProgress?.let { progress ->
+                ImportProgressCard(progress = progress)
+            }
+            OutlinedButton(
+                onClick = ::previewImportBanner,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (previewRunning) "Hide import banner" else "Replay import banner")
+            }
+            Text(
+                "A fresh install mirrors the whole SMS history in one transaction, so every " +
+                    "screen shows this banner above it until the pass commits. This replays the " +
+                    "same card, including the reading → counted states and the localized digits, " +
+                    "without touching Homa's stored history.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

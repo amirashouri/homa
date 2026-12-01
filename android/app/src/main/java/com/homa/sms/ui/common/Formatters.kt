@@ -1,5 +1,6 @@
 package com.homa.sms.ui.common
 
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -140,6 +141,16 @@ object Formatters {
             cal.get(Calendar.DAY_OF_MONTH),
         )
         return toPersianDigits("${date.year}/${date.month}/${date.day} ${time(timestamp, locale)}")
+    }
+
+    /**
+     * A count for display: grouped with the locale's separator, and in Persian
+     * digits for Persian locales (`۸٬۹۷۰`), so a five-figure import total stays
+     * readable in either language.
+     */
+    fun count(value: Int, locale: Locale = Locale.getDefault()): String {
+        val grouped = NumberFormat.getIntegerInstance(locale).format(value.toLong())
+        return if (locale.language == "fa") toPersianDigits(grouped) else grouped
     }
 
     fun toPersianDigits(text: String): String = buildString(text.length) {

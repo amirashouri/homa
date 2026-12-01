@@ -8,6 +8,9 @@
     <string name="set_default_button">تنظیم بهعنوان پیشفرض</string>
     <string name="set_default_compact">هما برنامه پیام پیشفرض شما نیست</string>
     <string name="new_message">پیام جدید</string>
+    <string name="import_title">در حال وارد کردن پیام‌ها</string>
+    <string name="import_reading">در حال خواندن پیام‌های موجود روی این دستگاه…</string>
+    <string name="import_count">%1$s از %2$s پیام</string>
     <string name="search">جستجو</string>
     <string name="filter_rules">قوانین فیلتر</string>
     <string name="back">بازگشت</string>

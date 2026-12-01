@@ -125,10 +125,12 @@ interface MessageDao {
 
     /**
      * Batch insert for the provider sync. One call per import keeps the first
-     * 9k-message reconciliation from paying a SQLite round trip per row.
+     * 9k-message reconciliation from paying a SQLite round trip per row; the
+     * generated row ids are not collected because the import never uses them
+     * and collecting them cost a list write per message.
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertAll(messages: List<MessageEntity>): List<Long>
+    suspend fun insertAll(messages: List<MessageEntity>)
 
     @Query("SELECT * FROM messages")
     suspend fun allMessages(): List<MessageEntity>

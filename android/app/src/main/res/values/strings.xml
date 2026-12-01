@@ -8,6 +8,9 @@
     <string name="set_default_button">Set as default</string>
     <string name="set_default_compact">Homa is not your default SMS app</string>
     <string name="new_message">New message</string>
+    <string name="import_title">Importing messages</string>
+    <string name="import_reading">Reading the messages already on this device…</string>
+    <string name="import_count">%1$s of %2$s messages</string>
     <string name="search">Search</string>
     <string name="filter_rules">Filter rules</string>
     <string name="back">Back</string>
