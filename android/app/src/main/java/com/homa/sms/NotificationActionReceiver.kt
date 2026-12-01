@@ -6,18 +6,49 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.app.RemoteInput
 import com.homa.sms.data.MessageRepository
+import com.homa.sms.util.NotificationAcks
 import com.homa.sms.util.Notifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Handles inline reply and mark-read actions from message notifications. */
+/**
+ * Handles inline reply, mark-read and dismissal from message notifications.
+ *
+ * A dismissal is not a read: it records that the user has seen those messages,
+ * so the summary stops repeating them until a newer message arrives.
+ */
 class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val address = intent.getStringExtra(Notifications.EXTRA_ADDRESS) ?: return
         val action = intent.action ?: return
+        val address = intent.getStringExtra(Notifications.EXTRA_ADDRESS)
+        if (action == Notifications.ACTION_DISMISSED) {
+            val upTo = intent.getLongExtra(Notifications.EXTRA_UP_TO, System.currentTimeMillis())
+            // Record the acknowledgement synchronously: it is one small
+            // preferences write, and the process may be killed as soon as
+            // onReceive returns. Only the summary rebuild needs a coroutine.
+            try {
+                NotificationAcks.acknowledge(context, address, upTo)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Could not record the dismissed notification", t)
+                return
+            }
+            val pendingResult = goAsync()
+            val appContext = context.applicationContext
+            scope.launch {
+                try {
+                    Notifications.refreshSummary(appContext)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Could not refresh the notification summary", t)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+        if (address == null) return
         if (action != Notifications.ACTION_REPLY && action != Notifications.ACTION_MARK_READ) {
             return
         }

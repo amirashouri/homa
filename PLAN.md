@@ -214,6 +214,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 - [x] **7.5.4 Runtime notification permission** — rationale, denied state, deep link to system settings
 - [x] **7.5.5 Per-conversation mute settings** — sound/vibration/DND override persisted per thread
 - [x] **7.5.7 Launcher badge** — unread count via shortcut badging where the launcher supports it
+- [x] **7.5.8 Dismissal acknowledges instead of reading** — swiping a conversation notification records that its messages were seen up to the newest one shown, and dismissing the group summary acknowledges every conversation (`NotificationAcks`, SharedPreferences). Acknowledged messages drop out of the summary count and lines but stay unread in the inbox and the widget, and a newer message in the conversation brings it back to the summary.
 
 ### 7.6 Settings, rules & onboarding
 

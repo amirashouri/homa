@@ -26,12 +26,17 @@ object Notifications {
     const val GROUP_KEY = "com.homa.sms.MESSAGES"
     const val ACTION_REPLY = "com.homa.sms.action.NOTIFICATION_REPLY"
     const val ACTION_MARK_READ = "com.homa.sms.action.NOTIFICATION_MARK_READ"
+    const val ACTION_DISMISSED = "com.homa.sms.action.NOTIFICATION_DISMISSED"
     const val EXTRA_ADDRESS = "notificationAddress"
+    const val EXTRA_UP_TO = "notificationAcknowledgedUpTo"
     const val KEY_REPLY = "homaReply"
 
     private const val SUMMARY_ID = 1_000
     private const val THREAD_ID_BASE = 10_000
     private const val MMS_NOTIFICATION_ID = 90_001
+
+    /** Unread lines the group summary shows before it needs expanding. */
+    private const val SUMMARY_LINES = 5
 
     fun areEnabled(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -140,6 +145,15 @@ object Notifications {
             .setWhen(history.lastOrNull()?.timestamp ?: System.currentTimeMillis())
             .setShowWhen(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            // Swiping this away acknowledges the conversation up to what the
+            // notification showed; the messages stay unread in the inbox.
+            .setDeleteIntent(
+                dismissedIntent(
+                    context = context,
+                    address = address,
+                    upTo = history.lastOrNull()?.timestamp ?: System.currentTimeMillis(),
+                ),
+            )
             .addAction(replyAction)
             .addAction(
                 android.R.drawable.checkbox_on_background,
@@ -185,16 +199,27 @@ object Notifications {
             return
         }
         val dao = HomaDatabase.get(context).messageDao()
-        val unread = dao.unreadInboxCount()
-        if (unread <= 0) {
+        // Dismissed conversations are still unread in the inbox, but they are
+        // not news: the summary counts and lists only messages the user has not
+        // already swiped away. A newer message brings its conversation back.
+        val unread = NotificationAcks.unacknowledged(
+            dao.unreadInboxMessages(),
+            NotificationAcks.all(context),
+        )
+        if (unread.isEmpty()) {
             manager.cancel(SUMMARY_ID)
             return
         }
 
-        val recent = dao.recentInbox(limit = 5)
+        // Dismissing the summary acknowledges everything it listed. Use the
+        // newest message timestamp rather than the wall clock: a message whose
+        // carrier timestamp runs ahead of the device clock would otherwise
+        // survive its own dismissal and show up again.
+        val newest = unread.maxOf { it.timestamp }
+
         val inboxStyle = NotificationCompat.InboxStyle()
             .setBigContentTitle(context.getString(R.string.notification_group_title))
-        recent.forEach { message ->
+        unread.take(SUMMARY_LINES).forEach { message ->
             val name = ContactUtils.displayName(context, message.address) ?: message.address
             inboxStyle.addLine(
                 "$name: ${message.body.replace('\n', ' ').take(120)}"
@@ -214,9 +239,9 @@ object Notifications {
         val summary = NotificationCompat.Builder(context, HomaApplication.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle(context.getString(R.string.notification_group_title))
-            .setContentText(context.getString(R.string.notification_unread_count, unread))
+            .setContentText(context.getString(R.string.notification_unread_count, unread.size))
             .setStyle(inboxStyle)
-            .setNumber(unread)
+            .setNumber(unread.size)
             .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
             .setContentIntent(contentIntent)
             .setGroup(GROUP_KEY)
@@ -225,6 +250,10 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setAutoCancel(false)
+            // Closing the whole summary acknowledges everything it showed.
+            .setDeleteIntent(
+                dismissedIntent(context = context, address = null, upTo = newest),
+            )
             .build()
 
         try {
@@ -324,6 +353,25 @@ object Notifications {
             }
         }
         return builder.build()
+    }
+
+    /**
+     * Delete intent for a notification: Android delivers it when the user
+     * swipes the notification away, which [com.homa.sms.NotificationActionReceiver]
+     * records as an acknowledgement instead of marking anything read.
+     */
+    private fun dismissedIntent(context: Context, address: String?, upTo: Long): PendingIntent {
+        val requestCode = if (address == null) SUMMARY_ID else threadNotificationId(address)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode + 3,
+            Intent(context, com.homa.sms.NotificationActionReceiver::class.java).apply {
+                action = ACTION_DISMISSED
+                putExtra(EXTRA_UP_TO, upTo)
+                if (address != null) putExtra(EXTRA_ADDRESS, address)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun threadNotificationId(address: String): Int =

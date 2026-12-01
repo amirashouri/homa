@@ -356,6 +356,16 @@ Toolchain notes:
 - **Inline notification replies use a mutable PendingIntent** targeting the
   non-exported `NotificationActionReceiver`; mark-read uses an immutable one.
   Reply sends with the default SIM and marks the thread read.
+- **Dismissing a notification is not reading it.** The delete intents on the
+  conversation and group-summary notifications record an acknowledgement in
+  `NotificationAcks` (SharedPreferences): the summary stops counting and
+  listing those messages and they are not notified again, while the inbox and
+  widget still show them unread. A newer message in that conversation is newer
+  than the acknowledgement, so it notifies again. The record is committed
+  before the receiver returns, so a swipe is not lost if the process is killed,
+  and the summary acknowledges up to the newest message it listed rather than
+  the wall clock, so a carrier timestamp ahead of the device clock cannot
+  resurrect a dismissed message.
 - **Scheduled sends are alarm-backed, not a foreground service.** Exact
   alarms are used when the OS permits them and inexact alarms otherwise, so
   delivery can be delayed by Doze. `BootReceiver` restores pending alarms.

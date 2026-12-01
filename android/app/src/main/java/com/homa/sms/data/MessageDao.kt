@@ -265,11 +265,16 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isSpam = 0")
     suspend fun unreadInboxCount(): Int
 
+    /**
+     * Every unread inbox message, newest first. The notification summary keeps
+     * the ones the user has not dismissed yet, so it cannot ask the database to
+     * cut the list down to a fixed number.
+     */
     @Query(
         "SELECT * FROM messages WHERE incoming = 1 AND isSpam = 0 AND read = 0 " +
-            "ORDER BY timestamp DESC, id DESC LIMIT :limit"
+            "ORDER BY timestamp DESC, id DESC"
     )
-    suspend fun recentInbox(limit: Int): List<MessageEntity>
+    suspend fun unreadInboxMessages(): List<MessageEntity>
 
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = 0 ORDER BY timestamp DESC LIMIT 50")
     suspend fun recentInboxAddresses(): List<String>
