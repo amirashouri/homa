@@ -3,6 +3,7 @@ package com.homa.sms.ui.conversations
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.homa.sms.R
 import com.homa.sms.data.ImportProgress
 import com.homa.sms.ui.theme.HomaTheme
 import org.junit.Rule
@@ -40,5 +41,22 @@ class ImportProgressCardTest {
 
         compose.onNodeWithText("Importing messages").assertExists()
         compose.onNodeWithText("Reading the messages already on this device…").assertExists()
+    }
+
+    @Test
+    fun `blocked senders import reuses the card with its own wording`() {
+        compose.setContent {
+            HomaTheme(dynamicColor = false) {
+                ImportProgressCard(
+                    progress = ImportProgress(total = 40, done = 20),
+                    titleRes = R.string.import_system_blocks_progress_title,
+                    readingRes = R.string.import_system_blocks_reading,
+                    countRes = R.string.import_system_blocks_count,
+                )
+            }
+        }
+
+        compose.onNodeWithText("Importing blocked numbers").assertExists()
+        compose.onNodeWithText("20 of 40 numbers").assertExists()
     }
 }

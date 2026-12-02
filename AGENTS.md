@@ -259,6 +259,7 @@ Toolchain notes:
 | Android text direction (Persian RTL) | `ui/common/TextFieldStyles.kt`, `ui/thread/MessageBubble.kt`, `util/KeyboardLanguage.kt` |
 | Android filter-rules UI | `ui/rules/FilterRulesScreen.kt`, `ui/rules/RuleEditorDialog.kt`, `ui/rules/RuleTarget.kt` |
 | Block similar senders / prefix blocks | `util/SenderAddress.kt`, `data/SimilarSenderOffer.kt`, `ui/conversations/BlockSimilarSendersDialog.kt`, `ui/settings/BlockedSendersViewModel.kt` |
+| Import device-wide blocked numbers | `data/SystemBlocklist.kt`, `data/SystemBlocklistImport.kt`, `ui/settings/BlockedSendersScreen.kt` |
 | Android settings screen | `ui/settings/SettingsScreen.kt`, `data/SettingsStore.kt` |
 | Android permission onboarding | `ui/settings/PermissionsScreen.kt`, `util/AppPermissions.kt`, `util/DefaultSms.kt` |
 | Android filter sandbox | `ui/settings/FilterSandboxScreen.kt` (Rust `explain_sms`) |
@@ -318,6 +319,19 @@ Toolchain notes:
   every matched conversation (`BlockedSendersViewModel`), while unblocking one
   thread adds an exact whitelist rule so the broader prefix rule cannot re-block
   that sender.
+- **Only Android's device-wide blocked-number list can be imported.** Settings →
+  Blocked senders offers "Import" when `BlockedNumberContract` is readable,
+  which requires Android 7+ and Homa holding `ROLE_SMS`
+  (`SystemBlocklist.isAvailable`); `canCurrentUserBlockNumbers` can still be
+  false on some OEMs and work profiles, so every call is best effort and the
+  card simply stays hidden otherwise. The provider stores numbers in the dialed
+  form while SMS senders often arrive as `+98…`, so a number written with `0` or
+  `98` is imported as a `Contains` rule on its national significant number
+  (`blockedNumberRule`); shortcodes stay exact. Saved contacts are skipped
+  because contact-wins would ignore the rule anyway. Messaging apps such as
+  Google Messages and Samsung Messages keep private block lists, and Android
+  exposes no cross-app mute state — neither can be imported, and notification
+  listeners are not an acceptable workaround for this app.
 - iOS extensions are memory-constrained and time-limited; keep the extension
   path minimal and never add heavy work there.
 - The iOS filter extension only sees messages from senders **not in contacts**,

@@ -291,6 +291,15 @@
     <string name="sender_unblocked">مسدودی فرستنده برداشته شد</string>
     <string name="sender_blocked">فرستنده مسدود شد</string>
     <string name="unblock">رفع مسدودی</string>
+    <string name="import_system_blocks_title">وارد کردن شماره‌های مسدود</string>
+    <string name="import_system_blocks_body">اندروید فهرستی از شماره‌های مسدود دارد که هما تا وقتی برنامه پیام پیش‌فرض شماست می‌تواند آن را بخواند. شماره‌هایی که در برنامه تلفن یا برنامه‌های هم‌خانواده مسدود کرده‌اید به این فهرست اضافه می‌شوند.</string>
+    <string name="import_system_blocks_action">وارد کردن %1$d</string>
+    <string name="import_system_blocks_done">%1$d فرستنده مسدود شد</string>
+    <string name="import_system_blocks_none">مورد جدیدی برای وارد کردن نیست</string>
+    <string name="import_system_blocks_failed">خواندن فهرست مسدود دستگاه ممکن نشد</string>
+    <string name="import_system_blocks_progress_title">در حال وارد کردن شماره‌های مسدود</string>
+    <string name="import_system_blocks_reading">در حال خواندن فهرست مسدود دستگاه…</string>
+    <string name="import_system_blocks_count">%1$s از %2$s شماره</string>
 
     <string name="test_filter">آزمایش فیلتر</string>
     <string name="export_rules">خروجی قوانین</string>

@@ -292,6 +292,15 @@
     <string name="sender_unblocked">Sender unblocked</string>
     <string name="sender_blocked">Sender blocked</string>
     <string name="unblock">Unblock</string>
+    <string name="import_system_blocks_title">Import blocked numbers</string>
+    <string name="import_system_blocks_body">Android keeps a block list that Homa can read while it is your default messaging app. Numbers blocked in the Phone app and in other apps that use that list can be added here.</string>
+    <string name="import_system_blocks_action">Import %1$d</string>
+    <string name="import_system_blocks_done">%1$d senders blocked</string>
+    <string name="import_system_blocks_none">Nothing new to import</string>
+    <string name="import_system_blocks_failed">Could not read the device block list</string>
+    <string name="import_system_blocks_progress_title">Importing blocked numbers</string>
+    <string name="import_system_blocks_reading">Reading the device block list…</string>
+    <string name="import_system_blocks_count">%1$s of %2$s numbers</string>
 
     <string name="test_filter">Test the filter</string>
     <string name="export_rules">Export rules</string>

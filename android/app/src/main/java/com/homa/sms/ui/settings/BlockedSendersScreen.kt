@@ -1,14 +1,15 @@
 package com.homa.sms.ui.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +32,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.homa.sms.R
+import com.homa.sms.ui.conversations.ImportProgressCard
 import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.ui.rules.RuleItem
 import com.homa.sms.ui.rules.RuleTarget
@@ -41,18 +46,39 @@ import com.homa.sms.ui.rules.senderMatchTypeLabel
 import kotlinx.coroutines.launch
 import uniffi.homa_core.SenderRule
 
-/** App-local block list (7.6.4). System block lists need MODIFY_PHONE_STATE. */
+/**
+ * App-local block list. Blocked senders can also be imported from Android's
+ * device-wide blocked-number list, which is readable while Homa is the default
+ * SMS app; messaging apps that keep a private list are out of reach.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlockedSendersScreen(onBack: () -> Unit) {
     val viewModel: BlockedSendersViewModel = viewModel()
     val blocked by viewModel.blocked.collectAsState()
+    val system by viewModel.systemBlocklist.collectAsState()
+    val importProgress by viewModel.systemImportProgress.collectAsState()
+    val importOutcome by viewModel.systemImport.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var showEditor by remember { mutableStateOf(false) }
 
     val unblockedMessage = stringResource(R.string.sender_unblocked)
     val blockedMessage = stringResource(R.string.sender_blocked)
+
+    LaunchedEffect(importOutcome) {
+        val outcome = importOutcome ?: return@LaunchedEffect
+        viewModel.consumeSystemImport()
+        val message = when {
+            outcome.failed -> context.getString(R.string.import_system_blocks_failed)
+            outcome.imported > 0 ->
+                context.getString(R.string.import_system_blocks_done, outcome.imported)
+
+            else -> context.getString(R.string.import_system_blocks_none)
+        }
+        snackbarHostState.showSnackbar(message)
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -78,37 +104,57 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            if (blocked.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.no_blocked_senders),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        LazyColumn(Modifier.padding(padding).fillMaxSize()) {
+            val progress = importProgress
+            if (progress != null) {
+                item(key = "system-blocklist-progress") {
+                    ImportProgressCard(
+                        progress = progress,
+                        titleRes = R.string.import_system_blocks_progress_title,
+                        readingRes = R.string.import_system_blocks_reading,
+                        countRes = R.string.import_system_blocks_count,
                     )
                 }
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    item {
+            } else if (system.available && system.importable > 0) {
+                item(key = "system-blocklist") {
+                    SystemBlocklistImportCard(
+                        importable = system.importable,
+                        importing = system.importing,
+                        onImport = viewModel::importSystemBlocked,
+                    )
+                }
+            }
+            if (blocked.isEmpty()) {
+                if (progress == null) {
+                    item(key = "empty") {
                         Text(
-                            stringResource(R.string.blocked_senders_summary),
-                            style = MaterialTheme.typography.bodySmall,
+                            stringResource(R.string.no_blocked_senders),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
                         )
                     }
-                    items(blocked, key = { it.id }) { rule ->
-                        BlockedRow(
-                            rule = rule,
-                            onUnblock = {
-                                viewModel.unblock(rule)
-                                scope.launch { snackbarHostState.showSnackbar(unblockedMessage) }
-                            },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
+                }
+            } else {
+                item(key = "summary") {
+                    Text(
+                        stringResource(R.string.blocked_senders_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                items(blocked, key = { it.id }) { rule ->
+                    BlockedRow(
+                        rule = rule,
+                        onUnblock = {
+                            viewModel.unblock(rule)
+                            scope.launch { snackbarHostState.showSnackbar(unblockedMessage) }
+                        },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -126,6 +172,43 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
                 scope.launch { snackbarHostState.showSnackbar(blockedMessage) }
             },
         )
+    }
+}
+
+/**
+ * Shown only while the device list still holds numbers Homa does not block, so
+ * the action never offers an import that would change nothing.
+ */
+@Composable
+private fun SystemBlocklistImportCard(
+    importable: Int,
+    importing: Boolean,
+    onImport: () -> Unit,
+) {
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.import_system_blocks_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(R.string.import_system_blocks_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            TextButton(
+                onClick = onImport,
+                enabled = !importing,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(R.string.import_system_blocks_action, importable))
+            }
+        }
     }
 }
 
