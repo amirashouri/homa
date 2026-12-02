@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,21 +46,20 @@ fun ContactAvatar(
     size: Dp = 44.dp,
 ) {
     val context = LocalContext.current
+    // Re-read the photo when contacts change, so a contact added while the app
+    // is open gets its picture without a restart.
+    val contactsVersion by ContactUtils.contactChanges.collectAsState()
     var photo by remember(address) {
         mutableStateOf(ContactUtils.cachedPhoto(address)?.asImageBitmap())
     }
 
-    LaunchedEffect(address) {
-        if (photo == null) {
-            // Defer loading uncached photos until scrolling is idle (150ms debounce)
-            delay(150)
-            val bitmap = withContext(Dispatchers.IO) {
-                ContactUtils.photo(context, address)?.asImageBitmap()
-            }
-            if (bitmap != null) {
-                photo = bitmap
-            }
+    LaunchedEffect(address, contactsVersion) {
+        // Defer loading uncached photos until scrolling is idle (150ms debounce)
+        if (photo == null) delay(150)
+        val bitmap = withContext(Dispatchers.IO) {
+            ContactUtils.photo(context, address)?.asImageBitmap()
         }
+        photo = bitmap
     }
 
     val image = photo

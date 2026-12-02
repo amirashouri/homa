@@ -100,10 +100,10 @@ import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.MessageComposerField
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.ui.common.rememberContactLabel
 import com.homa.sms.ui.common.showUndoSnackbar
 import com.homa.sms.ui.conversations.BlockSimilarSendersDialog
 import com.homa.sms.ui.rules.RuleEditorDialog
-import com.homa.sms.util.ContactUtils
 import com.homa.sms.util.SmsEncoding
 import com.homa.sms.util.SmsSegmenter
 import kotlinx.coroutines.delay
@@ -178,7 +178,7 @@ fun ThreadScreen(
     var notificationSettingsOpen by remember { mutableStateOf(false) }
     var simMenuOpen by remember { mutableStateOf(false) }
 
-    val recipientLabel = ContactUtils.displayName(context, recipient) ?: recipient
+    val recipientLabel = rememberContactLabel(recipient)
     val analysis = remember(draft) { SmsSegmenter.analyze(draft) }
     val latestDraft by rememberUpdatedState(draft)
     val latestDraftInitialized by rememberUpdatedState(draftInitialized)

@@ -32,17 +32,10 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -54,10 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 import com.homa.sms.ui.common.ContactAvatar
 import com.homa.sms.ui.common.Formatters
-import com.homa.sms.util.ContactUtils
-import kotlinx.coroutines.Dispatchers
+import com.homa.sms.ui.common.rememberContactLabel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * One conversation in any list: inbox, spam or archive.
@@ -87,7 +78,6 @@ fun ConversationRowItem(
     onToggleMute: (() -> Unit)? = null,
     compact: Boolean = false,
 ) {
-    val context = LocalContext.current
     val openLabel = stringResource(R.string.open_conversation)
     val selectLabel = stringResource(R.string.select_conversation)
     val selectedLabel = stringResource(R.string.conversation_selected)
@@ -98,23 +88,7 @@ fun ConversationRowItem(
         if (onArchive != null) R.string.archive else R.string.unarchive
     )
     val deleteActionLabel = stringResource(R.string.delete)
-    var label by remember(conversation.address) {
-        mutableStateOf(
-            ContactUtils.cachedDisplayName(conversation.address) ?: conversation.address
-        )
-    }
-
-    LaunchedEffect(conversation.address) {
-        if (ContactUtils.cachedDisplayName(conversation.address) == null) {
-            delay(150)
-            val name = withContext(Dispatchers.IO) {
-                ContactUtils.displayName(context, conversation.address)
-            }
-            if (name != null) {
-                label = name
-            }
-        }
-    }
+    val label = rememberContactLabel(conversation.address)
     val scope = rememberCoroutineScope()
     val archiveAction = onArchive ?: onUnarchive
 

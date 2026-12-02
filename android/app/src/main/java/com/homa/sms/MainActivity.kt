@@ -20,6 +20,7 @@ import com.homa.sms.ui.HomaApp
 import com.homa.sms.ui.RouteRequest
 import com.homa.sms.ui.theme.HomaTheme
 import com.homa.sms.util.AppPermissions
+import com.homa.sms.util.ContactUtils
 
 class MainActivity : ComponentActivity() {
 
@@ -80,6 +81,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A permission granted from the dialog or app settings can make an
+        // earlier "no such contact" lookup wrong; refresh only when it changed.
+        ContactUtils.refreshIfContactsPermissionChanged(this)
     }
 
     override fun onNewIntent(intent: Intent) {

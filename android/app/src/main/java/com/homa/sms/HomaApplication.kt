@@ -8,6 +8,7 @@ import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.data.MessageSync
 import com.homa.sms.data.SettingsStore
+import com.homa.sms.util.ContactUtils
 import com.homa.sms.widget.UnreadWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ class HomaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        ContactUtils.startObservingContacts(this)
         ensureDefaultRules()
         MessageSync.start(this)
         enforceRetention()

@@ -300,6 +300,15 @@ Toolchain notes:
   so keep those in sync when adding another swipe action. `ContactAvatar` is
   deliberately cleared from semantics — its monogram is decoration next to the
   sender name, not a word to read.
+- **Contact names/photos are cached for the process and must be re-resolved.**
+  `ContactUtils` holds an LruCache of names (including "not a contact") and
+  photos. `HomaApplication` registers a contacts `ContentObserver` that evicts
+  both and bumps `ContactUtils.contactChanges`; UI reads labels through
+  `rememberContactLabel` (conversation rows, spam digest, thread header) and
+  photos through `ContactAvatar`. Do not render a sender label from
+  `ContactUtils.displayName`/`cachedDisplayName` directly in a long-lived
+  composable, or a contact added while the app is open stays a phone number
+  until the next cold start.
 - **A `StartsWith` sender rule is a prefix block, not a conversation flag.**
   "Block similar senders" is offered only after an exact block of a 9–11 digit
   numeric shortcode and only when another stored conversation shares the prefix

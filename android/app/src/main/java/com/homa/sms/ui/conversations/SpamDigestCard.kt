@@ -18,14 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -33,9 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 import com.homa.sms.data.SpamSenderRow
-import com.homa.sms.util.ContactUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.homa.sms.ui.common.rememberContactLabel
 
 /**
  * Header for the Spam tab: how much was blocked in the last week and all time,
@@ -147,20 +139,9 @@ private fun SpamSenderStatRow(
     onOpen: () -> Unit,
     onBlock: () -> Unit,
 ) {
-    val context = LocalContext.current
     // Cached names are synchronous; a miss falls back to the address for the
     // first frame and fills in after the lookup, like the conversation rows.
-    var label by remember(sender.address) {
-        mutableStateOf(ContactUtils.cachedDisplayName(sender.address) ?: sender.address)
-    }
-    LaunchedEffect(sender.address) {
-        if (ContactUtils.cachedDisplayName(sender.address) == null) {
-            val name = withContext(Dispatchers.IO) {
-                ContactUtils.displayName(context, sender.address)
-            }
-            if (name != null) label = name
-        }
-    }
+    val label = rememberContactLabel(sender.address)
 
     Row(
         modifier = Modifier

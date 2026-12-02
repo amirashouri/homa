@@ -3,16 +3,26 @@ package com.homa.sms.util
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.util.LruCache
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 object ContactUtils {
 
     private const val PHOTO_TARGET_PX = 256
+
+    /** Coalesces the burst of change events a contact sync produces. */
+    private const val CHANGE_DEBOUNCE_MS = 300L
+
     private val photoCache = object : LruCache<String, CachedPhoto>(photoCacheBytes()) {
         override fun sizeOf(key: String, value: CachedPhoto): Int =
             value.bitmap?.allocationByteCount ?: 1024
@@ -25,6 +35,86 @@ object ContactUtils {
     }
 
     private data class CachedName(val name: String?)
+
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+
+    /**
+     * Bumped whenever the contacts provider reports a change. The cached names
+     * and photos are dropped at the same time, so rows and avatars observing
+     * this re-resolve instead of showing a number cached before the contact
+     * existed until the app is restarted.
+     */
+    private val _contactChanges = MutableStateFlow(0L)
+    val contactChanges: StateFlow<Long> = _contactChanges.asStateFlow()
+
+    private var observer: ContentObserver? = null
+
+    private var contactsPermissionKnown: Boolean? = null
+
+    private val invalidateRunnable = Runnable {
+        nameCache.evictAll()
+        photoCache.evictAll()
+        _contactChanges.value++
+    }
+
+    /**
+     * Starts listening for contact edits. Only the application context is held,
+     * so the observer lives for the process and is never unregistered.
+     */
+    fun startObservingContacts(context: Context) {
+        if (observer != null) return
+        val resolver = context.applicationContext.contentResolver
+        val contentObserver = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) = scheduleInvalidate()
+
+            override fun onChange(selfChange: Boolean) = scheduleInvalidate()
+        }
+        try {
+            // Contacts covers contact add/remove/rename; Data covers phone
+            // numbers, photos and other detail rows edited in place.
+            resolver.registerContentObserver(
+                ContactsContract.Contacts.CONTENT_URI,
+                true,
+                contentObserver,
+            )
+            resolver.registerContentObserver(
+                ContactsContract.Data.CONTENT_URI,
+                true,
+                contentObserver,
+            )
+        } catch (_: SecurityException) {
+            return
+        }
+        observer = contentObserver
+    }
+
+    /**
+     * Drops cached contact names/photos and wakes observers. Called when
+     * READ_CONTACTS is granted, since earlier lookups could only return nothing.
+     */
+    fun refresh() {
+        mainHandler.removeCallbacks(invalidateRunnable)
+        invalidateRunnable.run()
+    }
+
+    /**
+     * Repairs the caches when the grant state changes while the app is in the
+     * background (permission dialog, app settings). Staying resumed with the
+     * same state must not evict anything.
+     */
+    fun refreshIfContactsPermissionChanged(context: Context) {
+        val granted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (contactsPermissionKnown == granted) return
+        contactsPermissionKnown = granted
+        refresh()
+    }
+
+    private fun scheduleInvalidate() {
+        mainHandler.removeCallbacks(invalidateRunnable)
+        mainHandler.postDelayed(invalidateRunnable, CHANGE_DEBOUNCE_MS)
+    }
 
     /** A named sender such as "Snapp" must never be sent to PhoneLookup. */
     fun hasDigitsAndNoLetters(sender: String): Boolean = SenderAddress.isNumeric(sender)
