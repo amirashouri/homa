@@ -246,7 +246,7 @@ Toolchain notes:
 | MMS unsupported notice | `MmsReceiver.kt`, `util/Notifications.kt` |
 | Thread actions / menus | `ui/thread/ThreadScreen.kt`, `ui/thread/ThreadMenus.kt` |
 | Spam explanation card | `ui/thread/SpamExplanationCard.kt`, `ui/thread/ThreadViewModel.kt` |
-| Thread composer, drafts, scheduling | `ui/thread/ThreadScreen.kt`, `data/DraftStore.kt`, `SmsScheduler.kt` |
+| Thread composer, drafts, scheduling | `ui/thread/ThreadScreen.kt`, `ui/thread/SentBubbleEntrance.kt`, `data/DraftStore.kt`, `SmsScheduler.kt` |
 | Contact picker / new message | `ui/newmessage/NewMessageScreen.kt`, `util/ContactPicker.kt` |
 | Dual SIM / SMS sending | `util/SimUtils.kt`, `util/SmsSender.kt`, `data/MessageRepository.kt` |
 | Delivery reports | `SmsStatusReceiver.kt`, `util/SmsSendResults.kt`, `data/MessageDao.kt` |
@@ -332,6 +332,17 @@ Toolchain notes:
   Google Messages and Samsung Messages keep private block lists, and Android
   exposes no cross-app mute state — neither can be imported, and notification
   listeners are not an acceptable workaround for this app.
+- **The sent-bubble entrance animation is keyed by the inserted row id.**
+  `MessageRepository.send` calls `onInserted` right after the Room insert (before
+  dispatch), `ThreadViewModel` publishes it as `enteringMessageId`, and
+  `SentBubbleEntrance` animates only the item whose id matches. It plays only if
+  the item enters composition already flagged as new; if the id arrives a frame
+  later the bubble stays as-is and the flag is cleared. Completion is reported
+  through `clearEnteringMessage` so a recycled list item cannot replay it.
+  `ThreadScreen` waits for paging to publish that row and then calls
+  `scrollToItem(0)`: a reverse-layout list anchored to the previous newest item
+  would otherwise insert the bubble below the viewport, i.e. behind the open
+  keyboard, where its animation cannot be seen.
 - iOS extensions are memory-constrained and time-limited; keep the extension
   path minimal and never add heavy work there.
 - The iOS filter extension only sees messages from senders **not in contacts**,

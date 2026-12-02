@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -107,6 +108,7 @@ import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.util.SmsEncoding
 import com.homa.sms.util.SmsSegmenter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -148,10 +150,23 @@ fun ThreadScreen(
     val spamExplanation by viewModel.spamExplanation.collectAsState()
     val spamRuleEditor by viewModel.spamRuleEditor.collectAsState()
     val similarSenderOffer by viewModel.similarSenderOffer.collectAsState()
+    val enteringMessageId by viewModel.enteringMessageId.collectAsState()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val composerFocus = remember { FocusRequester() }
+
+    // The sent row is inserted below the current viewport while the list stays
+    // anchored to the previous newest message, which leaves the new bubble behind
+    // the keyboard. Follow the row once paging publishes it, so the entrance
+    // animation plays where it can be seen.
+    LaunchedEffect(enteringMessageId) {
+        val sentId = enteringMessageId ?: return@LaunchedEffect
+        snapshotFlow { messages.itemSnapshotList.getOrNull(0)?.id }
+            .first { it == sentId }
+        listState.scrollToItem(0)
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val undoLabel = stringResource(R.string.undo)
     val messageDeletedLabel = stringResource(R.string.message_deleted)
@@ -524,29 +539,36 @@ fun ThreadScreen(
                                 ) {
                                     UnreadDivider()
                                 }
-                                MessageBubble(
-                                    message = message,
-                                    showTimestamp = showTimestamp,
-                                    highlightedQuery = searchQuery,
-                                    selected = selection.containsKey(message.id),
-                                    simLabel = if (viewModel.sims.size > 1) {
-                                        message.subscriptionId?.let { id ->
-                                            viewModel.sims.firstOrNull {
-                                                it.subscriptionId == id
-                                            }?.label
-                                        }
-                                    } else {
-                                        null
+                                SentBubbleEntrance(
+                                    animate = message.id == enteringMessageId,
+                                    onFinished = {
+                                        viewModel.clearEnteringMessage(message.id)
                                     },
-                                    onClick = {
-                                        if (selectionMode) toggleSelection(message)
-                                    },
-                                    onLongClick = {
-                                        if (selectionMode) toggleSelection(message)
-                                        else actionMessage = message
-                                    },
-                                    onStatusClick = { detailsMessage = message },
-                                )
+                                ) {
+                                    MessageBubble(
+                                        message = message,
+                                        showTimestamp = showTimestamp,
+                                        highlightedQuery = searchQuery,
+                                        selected = selection.containsKey(message.id),
+                                        simLabel = if (viewModel.sims.size > 1) {
+                                            message.subscriptionId?.let { id ->
+                                                viewModel.sims.firstOrNull {
+                                                    it.subscriptionId == id
+                                                }?.label
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            if (selectionMode) toggleSelection(message)
+                                        },
+                                        onLongClick = {
+                                            if (selectionMode) toggleSelection(message)
+                                            else actionMessage = message
+                                        },
+                                        onStatusClick = { detailsMessage = message },
+                                    )
+                                }
                             }
                         }
                     }

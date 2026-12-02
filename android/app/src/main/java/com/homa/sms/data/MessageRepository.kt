@@ -355,11 +355,16 @@ class MessageRepository(private val context: Context) {
     /**
      * Persists an outgoing message as PENDING, sends it, then records the
      * provider row and marks it SENT/FAILED. Delivery reports arrive in 7.4.6.
+     *
+     * [onInserted] runs on the IO dispatcher as soon as the row exists, before
+     * the radio is touched, so the thread can animate the new bubble in while
+     * the message is still being dispatched.
      */
     suspend fun send(
         address: String,
         body: String,
         subscriptionId: Int? = null,
+        onInserted: (Long) -> Unit = {},
     ): Long = withContext(Dispatchers.IO) {
         val date = System.currentTimeMillis()
         val fingerprint = MessageFingerprint.of(address, body, date, incoming = false)
@@ -379,6 +384,7 @@ class MessageRepository(private val context: Context) {
             )
         )
         if (localId == -1L) return@withContext -1L
+        onInserted(localId)
 
         try {
             val sent = SmsSender.send(

@@ -96,6 +96,14 @@ class ThreadViewModel(
     /** A rule opened from the explanation card, shown through [RuleEditorDialog]. */
     private val _spamRuleEditor = MutableStateFlow<EditableRule?>(null)
     val spamRuleEditor: StateFlow<EditableRule?> = _spamRuleEditor
+
+    /**
+     * Id of the bubble that came from the composer and is still animating in.
+     * Set as soon as the row is inserted, so the message list can grow it into
+     * place instead of popping it in while the radio is still sending.
+     */
+    private val _enteringMessageId = MutableStateFlow<Long?>(null)
+    val enteringMessageId: StateFlow<Long?> = _enteringMessageId
     private var spamExplanationJob: Job? = null
 
     /**
@@ -177,8 +185,15 @@ class ThreadViewModel(
         val address = _recipient.value
         if (address.isBlank() || body.isBlank()) return
         viewModelScope.launch {
-            repository.send(address, body, _selectedSubscriptionId.value)
+            repository.send(address, body, _selectedSubscriptionId.value) { id ->
+                _enteringMessageId.value = id
+            }
         }
+    }
+
+    /** Stops the entrance animation once the new bubble has settled. */
+    fun clearEnteringMessage(id: Long) {
+        if (_enteringMessageId.value == id) _enteringMessageId.value = null
     }
 
     fun selectSubscription(subscriptionId: Int) {
