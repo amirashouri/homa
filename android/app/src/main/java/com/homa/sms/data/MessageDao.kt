@@ -260,6 +260,10 @@ interface MessageDao {
     @Query("UPDATE messages SET isSpam = :isSpam WHERE id = :id")
     suspend fun setSpam(id: Long, isSpam: Boolean)
 
+    /** Batched rescore write; the caller chunks the ids to stay under SQLite's limit. */
+    @Query("UPDATE messages SET isSpam = :isSpam WHERE id IN (:ids)")
+    suspend fun setSpamByIds(ids: List<Long>, isSpam: Boolean)
+
     @Query("UPDATE messages SET read = :read WHERE address = :address")
     suspend fun setReadForAddress(address: String, read: Boolean)
 

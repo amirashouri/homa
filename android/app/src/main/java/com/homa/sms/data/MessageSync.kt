@@ -68,6 +68,9 @@ object MessageSync {
     /** How many rows are mirrored between two progress updates. */
     private const val PROGRESS_STEP = 200
 
+    /** Rows per batched spam-status update during a rules rescore. */
+    private const val SPAM_UPDATE_CHUNK = 400
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _importProgress = MutableStateFlow<ImportProgress?>(null)
@@ -173,9 +176,26 @@ object MessageSync {
         // No completed full pass yet: a fresh install mirroring the history that
         // is already on the device. That is the pass worth showing progress for.
         val firstImport = prefs.getLong(KEY_LAST_FULL_SYNC_AT, 0L) == 0L
+        // Two cheap provider queries that decide which of the three passes runs.
+        val providerUnchanged = isProviderUnchanged(context, prefs)
 
-        if (!rescoreNeeded && isProviderUnchanged(context, prefs)) {
+        if (!rescoreNeeded && providerUnchanged) {
             Log.d(TAG, "SMS provider unchanged; skipping full reconciliation")
+            return
+        }
+
+        // A rules edit does not touch the provider, and the Room mirror already
+        // holds every row from the last full pass. Reclassifying it directly
+        // avoids reading the whole provider back for a pure rules change.
+        if (rescoreNeeded && providerUnchanged && !firstImport) {
+            val db = HomaDatabase.get(context)
+            val dao = db.messageDao()
+            val classifier = SmsClassifier(context)
+            db.withTransaction {
+                rescoreMirroredMessages(dao, classifier, dao.allMessages())
+            }
+            prefs.edit().putString(KEY_RULES_FINGERPRINT, rescoreKey).apply()
+            Log.i(TAG, "Rules changed; re-classified the mirror without a provider read")
             return
         }
 
@@ -474,13 +494,19 @@ object MessageSync {
         val incoming = localMessages.filter { it.incoming }
         if (incoming.isEmpty()) return
         val verdicts = classifier.verdicts(incoming.map { it.address to it.body })
-        var rescored = 0
+        // Collect the flips and write them in two batched updates instead of one
+        // statement per changed row; a rules edit can flip thousands of rows.
+        val junkIds = ArrayList<Long>()
+        val allowIds = ArrayList<Long>()
         incoming.forEachIndexed { index, message ->
             val junk = verdicts.getOrElse(index) { FilterVerdict.ALLOW } == FilterVerdict.JUNK
             if (junk == message.isSpam) return@forEachIndexed
-            dao.setSpam(message.id, junk)
-            rescored++
+            if (junk) junkIds += message.id else allowIds += message.id
         }
+        // SQLite's default host-parameter limit is 999; stay well under it.
+        junkIds.chunked(SPAM_UPDATE_CHUNK).forEach { dao.setSpamByIds(it, isSpam = true) }
+        allowIds.chunked(SPAM_UPDATE_CHUNK).forEach { dao.setSpamByIds(it, isSpam = false) }
+        val rescored = junkIds.size + allowIds.size
         if (rescored > 0) Log.i(TAG, "Re-classified $rescored mirrored messages")
     }
 

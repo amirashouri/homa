@@ -69,17 +69,20 @@ class BlockedSendersViewModel(app: Application) : AndroidViewModel(app) {
             if (current.any { RuleText.normalize(it.pattern) == RuleText.normalize(trimmed) }) {
                 return@launch
             }
-            val config = withContext(Dispatchers.IO) { rules.load() }
-            runCatching {
-                rules.save(
-                    config.copy(
-                        blacklistSenders = config.blacklistSenders + SenderRule(
-                            id = UUID.randomUUID().toString(),
-                            pattern = trimmed,
-                            matchType = SenderMatchType.EXACT,
-                        ),
+            // Rule JSON is read and written off the main thread.
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = rules.load()
+                    rules.save(
+                        config.copy(
+                            blacklistSenders = config.blacklistSenders + SenderRule(
+                                id = UUID.randomUUID().toString(),
+                                pattern = trimmed,
+                                matchType = SenderMatchType.EXACT,
+                            ),
+                        )
                     )
-                )
+                }
             }
             _blocked.value = load()
             MessageSync.requestSync(getApplication())
@@ -95,16 +98,19 @@ class BlockedSendersViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun unblock(rule: SenderRule) {
         viewModelScope.launch {
-            val config = withContext(Dispatchers.IO) { rules.load() }
-            runCatching {
-                rules.save(
-                    config.copy(
-                        blacklistSenders = config.blacklistSenders.filterNot {
-                            it.id == rule.id &&
-                                RuleText.normalize(it.pattern) == RuleText.normalize(rule.pattern)
-                        },
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val config = rules.load()
+                    rules.save(
+                        config.copy(
+                            blacklistSenders = config.blacklistSenders.filterNot {
+                                it.id == rule.id &&
+                                    RuleText.normalize(it.pattern) ==
+                                    RuleText.normalize(rule.pattern)
+                            },
+                        )
                     )
-                )
+                }
             }
             if (rule.matchType == SenderMatchType.STARTS_WITH) {
                 messages.addressesWithPrefix(rule.pattern).forEach { match ->
@@ -195,11 +201,11 @@ class BlockedSendersViewModel(app: Application) : AndroidViewModel(app) {
         _systemImport.value = null
     }
 
-    private suspend fun refreshSystemBlocklist() {
+    private suspend fun refreshSystemBlocklist() = withContext(Dispatchers.IO) {
         val app = getApplication<Application>()
         if (!SystemBlocklist.isAvailable(app)) {
             _systemBlocklist.value = SystemBlocklistState()
-            return
+            return@withContext
         }
         val importable = runCatching { SystemBlocklist.plan(app).importable }.getOrDefault(0)
         _systemBlocklist.value = SystemBlocklistState(available = true, importable = importable)

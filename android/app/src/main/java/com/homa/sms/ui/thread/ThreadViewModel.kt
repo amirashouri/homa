@@ -27,6 +27,7 @@ import com.homa.sms.util.SimUtils
 import com.homa.sms.SmsScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -46,7 +48,7 @@ import uniffi.homa_core.SenderRule
 import uniffi.homa_core.explainSms
 import java.util.UUID
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ThreadViewModel(
     application: Application,
     initialThreadId: Long?,
@@ -128,6 +130,11 @@ class ThreadViewModel(
             Triple(id, address, query)
         }
             .distinctUntilChanged()
+            // In-thread search scans the whole conversation body per character;
+            // defer it until typing pauses. Normal navigation stays immediate.
+            .debounce { (_, _, query) ->
+                if (query.isBlank()) 0L else SEARCH_DEBOUNCE_MS
+            }
             .flatMapLatest { (id, address, query) ->
                 Pager(
                     PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
@@ -519,39 +526,50 @@ class ThreadViewModel(
         whitelist: Boolean,
         matchType: SenderMatchType = SenderMatchType.EXACT,
     ) {
-        runCatching {
-            val current = rules.load()
-            val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
-            if (list.any { it.pattern == address && it.matchType == matchType }) return
-            val rule = SenderRule(
-                id = UUID.randomUUID().toString(),
-                pattern = address,
-                matchType = matchType,
-            )
-            rules.save(
-                if (whitelist) current.copy(whitelistSenders = list + rule)
-                else current.copy(blacklistSenders = list + rule)
-            )
+        // Reading and writing the rules JSON is disk + serde work; the callers
+        // run on the main dispatcher.
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val current = rules.load()
+                val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
+                if (list.none { it.pattern == address && it.matchType == matchType }) {
+                    val rule = SenderRule(
+                        id = UUID.randomUUID().toString(),
+                        pattern = address,
+                        matchType = matchType,
+                    )
+                    rules.save(
+                        if (whitelist) current.copy(whitelistSenders = list + rule)
+                        else current.copy(blacklistSenders = list + rule)
+                    )
+                }
+            }
         }
     }
 
     private suspend fun removeSenderRule(address: String, whitelist: Boolean) {
-        runCatching {
-            val current = rules.load()
-            if (whitelist) {
-                current.copy(
-                    whitelistSenders = current.whitelistSenders.filterNot { it.pattern == address },
-                )
-            } else {
-                current.copy(
-                    blacklistSenders = current.blacklistSenders.filterNot { it.pattern == address },
-                )
-            }.let(rules::save)
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val current = rules.load()
+                val updated = if (whitelist) {
+                    current.copy(
+                        whitelistSenders = current.whitelistSenders
+                            .filterNot { it.pattern == address },
+                    )
+                } else {
+                    current.copy(
+                        blacklistSenders = current.blacklistSenders
+                            .filterNot { it.pattern == address },
+                    )
+                }
+                if (updated != current) rules.save(updated)
+            }
         }
     }
 
     companion object {
         private const val UNDO_WINDOW_MS = 4_000L
+        private const val SEARCH_DEBOUNCE_MS = 160L
     }
 }
 

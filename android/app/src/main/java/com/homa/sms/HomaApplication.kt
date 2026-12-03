@@ -66,8 +66,21 @@ class HomaApplication : Application() {
      * unreadable file, and upgrades an untouched previous default so improved
      * shipped rules reach existing installs. A customized config is never
      * modified.
+     *
+     * Only the first launch (no rules file yet) runs synchronously, because the
+     * sync that follows must classify against the shipped rules. Every later
+     * start only needs the legacy-default upgrade check, which parses the file,
+     * so it runs on [appScope] instead of blocking the first frame.
      */
     private fun ensureDefaultRules() {
+        if (ConfigPaths.configFile(this).exists()) {
+            appScope.launch { materializeDefaultRules() }
+            return
+        }
+        materializeDefaultRules()
+    }
+
+    private fun materializeDefaultRules() {
         val file = ConfigPaths.configFile(this)
         val path = file.absolutePath
 

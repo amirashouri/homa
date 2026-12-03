@@ -51,9 +51,19 @@ object ContactUtils {
 
     private var contactsPermissionKnown: Boolean? = null
 
+    /**
+     * Saved-number match keys, built in one provider pass and reused for every
+     * message. A live receive path creates a classifier per SMS, so without
+     * this cache each message would rescan the whole contacts table.
+     * Invalidated with the name/photo caches whenever contacts change.
+     */
+    @Volatile
+    private var savedNumbersCache: Set<String>? = null
+
     private val invalidateRunnable = Runnable {
         nameCache.evictAll()
         photoCache.evictAll()
+        savedNumbersCache = null
         _contactChanges.value++
     }
 
@@ -132,8 +142,10 @@ object ContactUtils {
      * Every saved number's match keys, read in a single provider pass so a
      * whole import can be answered from memory (see [SavedNumbers]).
      *
-     * Returns an empty set when READ_CONTACTS is missing, which is also when a
-     * phone lookup would find nothing.
+     * The index is cached for the process and dropped by [invalidateRunnable]
+     * when contacts change, so the per-message receive path does not rescan the
+     * contacts table. Returns an empty set when READ_CONTACTS is missing, which
+     * is also when a phone lookup would find nothing.
      */
     fun savedNumberKeys(context: Context): Set<String> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) !=
@@ -141,6 +153,14 @@ object ContactUtils {
         ) {
             return emptySet()
         }
+        savedNumbersCache?.let { return it }
+        return synchronized(this) {
+            savedNumbersCache?.let { return it }
+            readSavedNumberKeys(context).also { savedNumbersCache = it }
+        }
+    }
+
+    private fun readSavedNumberKeys(context: Context): Set<String> {
         return try {
             val keys = HashSet<String>()
             context.contentResolver.query(

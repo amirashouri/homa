@@ -5,7 +5,7 @@ Root: `/Users/amirreza/Desktop/homa/`
 Bundle IDs: `com.homa.sms` (Android + iOS host), `com.homa.sms.filter` (iOS extension)
 App Group: `group.com.homa.sms`
 
-**Progress: 85 / 97 checklist items complete** (Phases 1–7 delivered; Phase 8 is a new improvement backlog) — last updated 2026-11-30
+**Progress: 93 / 113 checklist items complete** (Phases 1–7 delivered; Phase 8 is an improvement backlog, Phase 9 a performance audit) — last updated 2026-12-03
 
 Mark a task done by changing `- [ ]` to `- [x]` (and keep the in-app task tracker in sync).
 
@@ -280,6 +280,39 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ---
 
+## Phase 9 — Performance audit (2026-12-03)
+
+> Findings from a code-level performance audit of the Android app and the Rust
+> core. Ordered by expected cost on a device with a large message history.
+> Nothing here changes the product invariants (offline, fail open, contacts
+> win). The four high items are the first batch.
+
+### 9.1 High
+
+- [x] **9.1 Reuse the saved-contact index on the receive path** — `ContactUtils.savedNumberKeys()` now caches the digit index for the process (`savedNumbersCache`, invalidated by the contacts observer and the permission refresh), so the per-message `SmsClassifier` only does the in-memory match plus a confirmed lookup for real candidates instead of rescanning `Phone.CONTENT_URI` for every SMS.
+- [x] **9.2 Move rules-file I/O off the main thread** — `HomaApplication.ensureDefaultRules()` only blocks the first launch (no rules file yet, where the startup sync must classify against shipped rules) and runs the legacy-default upgrade check on `appScope`; `RulesViewModel` loads on IO in a `loadJob` (import/replace/merge wait for it) and saves on IO behind a mutex; `ConversationsViewModel` batches every spam/block/undo rule rewrite into one `applySenderRuleBatch` read + write on IO; `ThreadViewModel` and `BlockedSendersViewModel` load/save on IO too, and the system block-list read runs there.
+- [x] **9.3 Debounce search queries** — `ConversationsViewModel.pager` and the thread pager apply `debounce` before `flatMapLatest` with an immediate path for a blank query (`0 ms`), plus `distinctUntilChanged`, so typing no longer starts a `LIKE '%term%'` scan per keystroke.
+- [x] **9.4 Rescore rules edits without re-reading the provider** — `MessageSync.syncLocked` distinguishes the provider fingerprint from the rules fingerprint: when only the rules changed (and this is not a first import) it re-classifies `dao.allMessages()` from the Room mirror without `queryProvider`, and `rescoreMirroredMessages` writes the flips in two `id IN (...)` batched updates (`SPAM_UPDATE_CHUNK = 400`) instead of one statement per row.
+
+### 9.2 Medium
+
+- [ ] **9.5 Bound the notification summary query** — `Notifications.refreshSummary` loads every unread inbox message (bodies included) on each allowed SMS and keeps five. Use a limited newest-N query for the lines and a count for the badge.
+- [ ] **9.6 Verdict-only Rust path** — `evaluate_sms`/`evaluate_sms_batch` build a `FilterExplanation` with cloned rule strings, and `first_compiled_match` uses `RegexSet::matches`, which allocates a `Box<[bool]>` per call and cannot early-exit. Add a verdict-only chain using `is_match`; keep the explanation for `explain_sms`.
+- [ ] **9.7 Precompute normalized sender patterns** — `sender_matches` normalizes each sender rule's pattern on every message, allocating a `String` per comparison. Normalize once into `CompiledRules`.
+- [ ] **9.8 Move SIM lookups off the main thread** — `ThreadViewModel` calls `SimUtils.active()` and `defaultSubscriptionId()` in its constructor, i.e. while the thread screen is being composed.
+- [ ] **9.9 Keep the composer draft out of the screen scope** — `ThreadScreen` holds `draft` at screen level, so every keystroke invalidates the whole screen. Let the text field own the value and expose only derived state.
+- [ ] **9.10 Collect state with lifecycle awareness** — replace `collectAsState()` with `collectAsStateWithLifecycle()` so Room flows and import progress stop delivering while the app is stopped.
+- [ ] **9.11 Collect the contacts flow once per screen** — `ContactLabel` and `ContactAvatar` each collect `ContactUtils.contactChanges` per row, so one contact edit fans out O(rows) lookups and photo decodes. Collect once and pass the version down.
+- [ ] **9.12 Move the new-message draft off the main thread** — `NewMessageViewModel` reads the draft in its constructor and saves on every keystroke. Load on IO and debounce the save.
+
+### 9.3 Low
+
+- [ ] **9.13 Rust micro-optimizations** — `normalize_persian` always allocates and runs the Unicode lowercase iterator (add an ASCII fast path / borrowed return for already-normalized text); `merge_configs` is O(n·m) with a `String` per comparison (use `HashSet` keys); `import_rules_json` parses twice through `serde_json::Value`; `has_literal` allocates; `load_compiled_rules`/`load_config` do redundant `stat` calls.
+- [ ] **9.14 UI micro-optimizations** — `AvatarInitials.of` compiles a `Regex` per recomposition; row date/day formatting recomputes `now`/`TimeZone` per row; `ConversationRowItem` rebuilds its accessibility actions per recomposition.
+- [ ] **9.15 Data micro-optimizations** — `providerStats` issues two provider queries per sync; `deleteOrphans` full-scans messages after every sync; `findThreadIdBlocking` queries the provider per message (cache per address); offset paging over the `GROUP BY` conversation query re-runs the aggregation for every page (consider a keyset/`address`-cursor pager if histories grow).
+
+---
+
 ## Build order
 
 1. Rust core (`2.1`–`2.6`) → verify with `cargo test`
@@ -289,5 +322,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
 7. Improvement backlog (`8.1`–`8.13`) → start at `8.4` unless a higher-priority bug appears
+8. Performance audit (`9.1`–`9.15`) → the `9.1` high batch first
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

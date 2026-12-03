@@ -24,16 +24,20 @@ import com.homa.sms.util.PermissionGroup
 import com.homa.sms.util.SenderAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.homa_core.SenderMatchType
 import uniffi.homa_core.SenderRule
 import java.util.UUID
@@ -51,7 +55,7 @@ data class Conversation(
     val unread: Boolean = false,
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val messages = MessageRepository(app)
@@ -274,11 +278,21 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             conversations.forEach {
                 messages.setSpamForAddress(it.address, isSpam)
-                // Record the decision as a rule so re-evaluating existing
-                // messages (rules edits, reinstalls) keeps this conversation
-                // where the user put it.
-                addSenderRule(it.address, whitelist = !isSpam)
-                removeSenderRule(it.address, whitelist = isSpam)
+            }
+            // Record the decision as a rule so re-evaluating existing messages
+            // (rules edits, reinstalls) keeps this conversation where the user
+            // put it. One read + one write for the whole batch.
+            val addresses = conversations.mapTo(HashSet()) { it.address }
+            if (isSpam) {
+                applySenderRuleBatch(
+                    removeFromWhitelist = addresses,
+                    addToBlacklist = addresses,
+                )
+            } else {
+                applySenderRuleBatch(
+                    removeFromBlacklist = addresses,
+                    addToWhitelist = addresses,
+                )
             }
         }
     }
@@ -287,15 +301,19 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unspamAndWhitelist(address: String) = viewModelScope.launch {
         messages.unspam(address)
-        addSenderRule(address, whitelist = true)
-        removeSenderRule(address, whitelist = false)
+        applySenderRuleBatch(
+            removeFromBlacklist = setOf(address),
+            addToWhitelist = setOf(address),
+        )
     }
 
     /** Moves the conversation to spam and blacklists the sender address. */
     fun markAsSpam(conversation: Conversation) = viewModelScope.launch {
         messages.setSpamForAddress(conversation.address, isSpam = true)
-        addSenderRule(conversation.address, whitelist = false)
-        removeSenderRule(conversation.address, whitelist = true)
+        applySenderRuleBatch(
+            removeFromWhitelist = setOf(conversation.address),
+            addToBlacklist = setOf(conversation.address),
+        )
     }
 
     /**
@@ -304,24 +322,31 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun undoSpam(conversations: List<Conversation>, movedToSpam: Boolean) {
         viewModelScope.launch {
+            val addresses = conversations.mapTo(HashSet()) { it.address }
             conversations.forEach { conversation ->
-                val address = conversation.address
                 if (movedToSpam) {
-                    messages.unspam(address)
-                    removeSenderRule(address, whitelist = false)
-                    addSenderRule(address, whitelist = true)
+                    messages.unspam(conversation.address)
                 } else {
-                    messages.setSpamForAddress(address, isSpam = true)
-                    removeSenderRule(address, whitelist = true)
-                    addSenderRule(address, whitelist = false)
+                    messages.setSpamForAddress(conversation.address, isSpam = true)
                 }
+            }
+            if (movedToSpam) {
+                applySenderRuleBatch(
+                    removeFromBlacklist = addresses,
+                    addToWhitelist = addresses,
+                )
+            } else {
+                applySenderRuleBatch(
+                    removeFromWhitelist = addresses,
+                    addToBlacklist = addresses,
+                )
             }
         }
     }
 
     fun blockSender(address: String, threadId: Long = 0L) = viewModelScope.launch {
         messages.blockAddress(address, threadId)
-        addSenderRule(address, whitelist = false)
+        applySenderRuleBatch(addToBlacklist = setOf(address))
         _similarSenderOffer.value = similarSenderOfferFor(address)
     }
 
@@ -338,10 +363,9 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
                 messages.addressesWithPrefix(offer.prefix).forEach { match ->
                     messages.blockAddress(match.address, match.threadId)
                 }
-                addSenderRule(
-                    offer.prefix,
-                    whitelist = false,
-                    matchType = SenderMatchType.STARTS_WITH,
+                applySenderRuleBatch(
+                    addToBlacklist = setOf(offer.prefix),
+                    blacklistMatchType = SenderMatchType.STARTS_WITH,
                 )
             }
         }
@@ -362,8 +386,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             conversations.forEach { conversation ->
                 messages.blockAddress(conversation.address, conversation.threadId)
-                addSenderRule(conversation.address, whitelist = false)
             }
+            applySenderRuleBatch(
+                addToBlacklist = conversations.mapTo(HashSet()) { it.address },
+            )
         }
     }
 
@@ -422,46 +448,60 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         return similarSenderOffer(prefix, others)
     }
 
-    private suspend fun addSenderRule(
-        address: String,
-        whitelist: Boolean,
-        matchType: SenderMatchType = SenderMatchType.EXACT,
-    ) {
+    /**
+     * Rewrites the sender rule lists once for a batch of addresses, off the main
+     * thread. A per-conversation block or spam move used to read and write the
+     * whole rules file for every address; one read and one write keeps the cost
+     * flat as the selection and the rule file grow.
+     */
+    private suspend fun applySenderRuleBatch(
+        addToWhitelist: Set<String> = emptySet(),
+        removeFromWhitelist: Set<String> = emptySet(),
+        addToBlacklist: Set<String> = emptySet(),
+        removeFromBlacklist: Set<String> = emptySet(),
+        blacklistMatchType: SenderMatchType = SenderMatchType.EXACT,
+    ) = withContext(Dispatchers.IO) {
         runCatching {
             val current = rules.load()
-            val list = if (whitelist) current.whitelistSenders else current.blacklistSenders
-            if (list.any { it.pattern == address && it.matchType == matchType }) return
-            val rule = SenderRule(
-                id = UUID.randomUUID().toString(),
-                pattern = address,
-                matchType = matchType,
+            val next = current.copy(
+                whitelistSenders = rewriteRules(
+                    current.whitelistSenders,
+                    addToWhitelist,
+                    removeFromWhitelist,
+                    SenderMatchType.EXACT,
+                ),
+                blacklistSenders = rewriteRules(
+                    current.blacklistSenders,
+                    addToBlacklist,
+                    removeFromBlacklist,
+                    blacklistMatchType,
+                ),
             )
-            rules.save(
-                if (whitelist) {
-                    current.copy(whitelistSenders = list + rule)
-                } else {
-                    current.copy(blacklistSenders = list + rule)
-                }
-            )
+            if (next != current) rules.save(next)
         }
+        Unit
     }
 
-    private suspend fun removeSenderRule(address: String, whitelist: Boolean) {
-        runCatching {
-            val current = rules.load()
-            val updated = if (whitelist) {
-                current.copy(
-                    whitelistSenders = current.whitelistSenders
-                        .filterNot { it.pattern == address },
-                )
-            } else {
-                current.copy(
-                    blacklistSenders = current.blacklistSenders
-                        .filterNot { it.pattern == address },
+    /** Removes [remove] by pattern, then appends [add] when the exact rule is absent. */
+    private fun rewriteRules(
+        existing: List<SenderRule>,
+        add: Set<String>,
+        remove: Set<String>,
+        matchType: SenderMatchType,
+    ): List<SenderRule> {
+        if (add.isEmpty() && remove.isEmpty()) return existing
+        val kept = if (remove.isEmpty()) existing else existing.filterNot { it.pattern in remove }
+        val present = kept.mapTo(HashSet()) { it.pattern to it.matchType }
+        val added = add
+            .filter { (it to matchType) !in present }
+            .map {
+                SenderRule(
+                    id = UUID.randomUUID().toString(),
+                    pattern = it,
+                    matchType = matchType,
                 )
             }
-            rules.save(updated)
-        }
+        return if (added.isEmpty()) kept else kept + added
     }
 
     private fun pager(
@@ -469,6 +509,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         archived: Boolean,
     ): Flow<PagingData<Conversation>> =
         query
+            // The conversation query scans every message body, so a keystroke
+            // must not start one. A blank query (the normal list) is immediate.
+            .debounce { search -> if (search.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+            .distinctUntilChanged()
             .flatMapLatest { search ->
                 Pager(
                     PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
@@ -481,6 +525,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val UNDO_WINDOW_MS = 4_000L
+        private const val SEARCH_DEBOUNCE_MS = 160L
         private const val SPAM_DIGEST_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
         private const val SPAM_DIGEST_TOP_SENDERS = 5
     }
