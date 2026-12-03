@@ -48,9 +48,20 @@ object IncomingSms {
         val verdict = SmsClassifier(context).verdict(sender, body)
         val stored = repository.insertReceived(sender, body, timestamp, verdict)
 
+        // The user may be reading this conversation right now: a message that
+        // lands in the open thread is already seen, so it is marked read (which
+        // also clears whatever notification the conversation had) instead of
+        // raising a new one and leaving an unread dot behind the open thread.
+        // Junk is stored read and never notified anyway, so only an allowed
+        // message needs this.
+        val open = stored && verdict == FilterVerdict.ALLOW && ActiveThread.isOpen(sender)
+        if (open) {
+            repository.markRead(sender)
+        }
+
         // Blocked messages are stored and marked read, but never notified.
         // Duplicate PDUs are ignored so they cannot notify twice.
-        val notified = stored && verdict == FilterVerdict.ALLOW && notify
+        val notified = stored && verdict == FilterVerdict.ALLOW && notify && !open
         if (notified) {
             val title = ContactUtils.displayName(context, sender) ?: sender
             Notifications.showAllowed(

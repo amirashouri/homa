@@ -7,6 +7,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.homa.sms.data.ActiveThread
 import com.homa.sms.data.ConfigPaths
 import com.homa.sms.data.MessageEntity
 import com.homa.sms.data.MessageRepository
@@ -25,6 +26,7 @@ import com.homa.sms.util.SenderAddress
 import com.homa.sms.util.SimInfo
 import com.homa.sms.util.SimUtils
 import com.homa.sms.SmsScheduler
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -137,6 +139,15 @@ class ThreadViewModel(
     private var pendingDeleteJob: Job? = null
     private var pendingDeleteMessages: List<MessageEntity> = emptyList()
 
+    /**
+     * Whether this conversation is on screen. Only a resumed screen counts: a
+     * message that arrives while the app is in the background must still notify.
+     */
+    private val screenResumed = MutableStateFlow(false)
+
+    /** Completed once the address and the unread boundary are resolved. */
+    private val prepared = CompletableDeferred<Unit>()
+
     val messages: Flow<PagingData<MessageEntity>> =
         combine(threadId, _recipient, _searchQuery) { id, address, query ->
             Triple(id, address, query)
@@ -174,27 +185,50 @@ class ThreadViewModel(
             )
         }
         viewModelScope.launch {
-            if (threadId.value <= 0 && _recipient.value.isNotBlank()) {
-                val resolved = repository.findThreadId(_recipient.value)
-                if (resolved > 0) threadId.value = resolved
+            try {
+                if (threadId.value <= 0 && _recipient.value.isNotBlank()) {
+                    val resolved = repository.findThreadId(_recipient.value)
+                    if (resolved > 0) threadId.value = resolved
+                }
+                if (_recipient.value.isBlank() && threadId.value > 0) {
+                    _recipient.value = repository.addressForThread(threadId.value).orEmpty()
+                }
+                // A provider thread id can reach this screen before Room has
+                // linked the conversation's first message, which would render
+                // an empty thread even though the address has messages. Fall
+                // back to the address-keyed query, exactly like threadId 0.
+                if (threadId.value > 0 && _recipient.value.isNotBlank() &&
+                    !repository.hasMessagesForThread(threadId.value)
+                ) {
+                    threadId.value = 0L
+                }
+                if (_recipient.value.isNotBlank()) {
+                    // Capture the unread boundary before the screen marks
+                    // everything read.
+                    _firstUnreadTimestamp.value =
+                        repository.firstUnreadTimestamp(_recipient.value)
+                }
+            } finally {
+                // Even a failed lookup must release the read-state collector, or
+                // opening this thread would never mark anything read again.
+                prepared.complete(Unit)
             }
-            if (_recipient.value.isBlank() && threadId.value > 0) {
-                _recipient.value = repository.addressForThread(threadId.value).orEmpty()
-            }
-            // A provider thread id can reach this screen before Room has linked
-            // the conversation's first message, which would render an empty
-            // thread even though the address has messages. Fall back to the
-            // address-keyed query, exactly like threadId 0 does.
-            if (threadId.value > 0 && _recipient.value.isNotBlank() &&
-                !repository.hasMessagesForThread(threadId.value)
-            ) {
-                threadId.value = 0L
-            }
-            if (_recipient.value.isNotBlank()) {
-                // Capture the unread boundary before opening marks everything read.
-                _firstUnreadTimestamp.value = repository.firstUnreadTimestamp(_recipient.value)
-                repository.markRead(_recipient.value)
-            }
+        }
+        // Read state follows the screen, not the ViewModel's lifetime: a message
+        // can arrive while the thread is open (it must not notify) and the user
+        // can come back to a thread that received messages in the background.
+        viewModelScope.launch {
+            prepared.await()
+            combine(screenResumed, _recipient) { resumed, address -> resumed to address }
+                .distinctUntilChanged()
+                .collect { (resumed, address) ->
+                    if (!resumed || address.isBlank()) {
+                        ActiveThread.leave(address)
+                    } else {
+                        ActiveThread.enter(address)
+                        repository.markRead(address)
+                    }
+                }
         }
         viewModelScope.launch {
             isSpam.collect { spam ->
@@ -306,6 +340,26 @@ class ThreadViewModel(
         val address = _recipient.value
         if (address.isBlank()) return
         viewModelScope.launch { repository.markUnread(address) }
+    }
+
+    /** The thread is on screen: a new message here is read, not a notification. */
+    fun onScreenResumed() {
+        screenResumed.value = true
+    }
+
+    fun onScreenPaused() {
+        // Clear synchronously as well as through the flow: the collector below
+        // is cancelled with the ViewModel, and a cancellation that wins this
+        // race would leave the address registered after the screen is gone.
+        // A stale entry would silently mark messages read, and never notify,
+        // long after the user left the conversation.
+        screenResumed.value = false
+        ActiveThread.leave(_recipient.value)
+    }
+
+    override fun onCleared() {
+        ActiveThread.leave(_recipient.value)
+        super.onCleared()
     }
 
     fun setArchived(archived: Boolean) {

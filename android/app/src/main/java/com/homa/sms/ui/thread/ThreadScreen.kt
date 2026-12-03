@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -200,6 +201,16 @@ fun ThreadScreen(
     val selectionMode = selection.isNotEmpty()
     val muted = threadFlags?.muted == true
     val blocked = threadFlags?.blocked == true
+
+    // Read state follows the screen itself: while this thread is resumed an
+    // arriving message is marked read and its notification is dropped, and
+    // coming back to a thread that received messages in the background marks
+    // them read. Both keep the conversation row dot and the notification in
+    // sync with what the user is actually looking at.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenResumed()
+        onPauseOrDispose { viewModel.onScreenPaused() }
+    }
 
     LaunchedEffect(searchQuery) {
         matchIndex = 0
