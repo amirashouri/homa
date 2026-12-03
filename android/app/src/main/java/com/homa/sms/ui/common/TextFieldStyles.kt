@@ -90,9 +90,88 @@ fun MessageComposerField(
     trailingContent: (@Composable () -> Unit)? = null,
     inlineTrailingContent: (@Composable () -> Unit)? = null,
 ) {
+    val state = rememberControlledTextState(value, onValueChange)
+    ComposerFieldContent(
+        state = state,
+        onSend = onSend,
+        sendEnabled = sendEnabled,
+        modifier = modifier,
+        placeholder = placeholder,
+        maxLines = maxLines,
+        focusRequester = focusRequester,
+        containerColor = containerColor,
+        keyboardOptions = keyboardOptions,
+        onImeAction = onImeAction,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        inlineTrailingContent = inlineTrailingContent,
+    )
+}
+
+/**
+ * Caller-owned [TextFieldState] variant.
+ *
+ * A screen that keeps its draft next to lots of other UI should pass a
+ * `TextFieldState` rather than a `value`/`onValueChange` pair: the field reads
+ * and writes that state itself, so a keystroke invalidates only the composer
+ * instead of the whole screen scope. [sendEnabled] here means "sending is
+ * possible at all"; the send button is additionally disabled while the text is
+ * blank.
+ */
+@Composable
+fun MessageComposerField(
+    state: TextFieldState,
+    onSend: () -> Unit,
+    sendEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    maxLines: Int = 5,
+    focusRequester: FocusRequester? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+    onImeAction: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    inlineTrailingContent: (@Composable () -> Unit)? = null,
+) {
+    ComposerFieldContent(
+        state = state,
+        onSend = onSend,
+        sendEnabled = sendEnabled && state.text.isNotBlank(),
+        modifier = modifier,
+        placeholder = placeholder,
+        maxLines = maxLines,
+        focusRequester = focusRequester,
+        containerColor = containerColor,
+        keyboardOptions = keyboardOptions,
+        onImeAction = onImeAction,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        inlineTrailingContent = inlineTrailingContent,
+    )
+}
+
+@Composable
+private fun ComposerFieldContent(
+    state: TextFieldState,
+    onSend: () -> Unit,
+    sendEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    maxLines: Int = 5,
+    focusRequester: FocusRequester? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    // Multiline drafting: the keyboard's return key breaks the line instead of
+    // sending, so a half-written message is never sent by accident. The pill's
+    // send button stays the only way to send.
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+    onImeAction: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    inlineTrailingContent: (@Composable () -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
-    val state = rememberControlledTextState(value, onValueChange)
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     // A Persian keyboard opens the composer with the caret on the right even

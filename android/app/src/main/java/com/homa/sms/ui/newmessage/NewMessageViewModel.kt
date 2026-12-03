@@ -13,6 +13,8 @@ import com.homa.sms.util.SimUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,13 +38,17 @@ class NewMessageViewModel(
     private val app = application
     private val _query = MutableStateFlow("")
     private val _selected = MutableStateFlow<List<ContactEntry>>(emptyList())
-    private val _body = MutableStateFlow(
-        initialBody.ifBlank { DraftStore.load(app, DRAFT_KEY) }
-    )
+    private val _body = MutableStateFlow(initialBody)
     private val _sending = MutableStateFlow(false)
     private val _loaded = MutableStateFlow(false)
     private val _subscriptionId = MutableStateFlow<Int?>(null)
     private val _sims = MutableStateFlow<List<SimInfo>>(emptyList())
+
+    /** Debounced draft write; serialized on the IO dispatcher. */
+    private var draftSaveJob: Job? = null
+
+    /** Set once the message was handed to the repository, so [onCleared] does not re-save it. */
+    private var sent = false
 
     /** Bumped when the contacts permission is granted, so the search reruns
      *  even though the query itself did not change. */
@@ -88,6 +94,11 @@ class NewMessageViewModel(
         // that talks to the contacts or telephony providers has to stay off the
         // main thread: a cold subscription lookup there stalls the animation.
         viewModelScope.launch(Dispatchers.IO) {
+            if (initialBody.isBlank()) {
+                // Reading prefs on the main thread loads and parses the file.
+                val saved = DraftStore.load(app, DRAFT_KEY)
+                if (saved.isNotEmpty() && _body.value.isEmpty()) _body.value = saved
+            }
             val sims = SimUtils.active(app)
             _sims.value = sims
             _subscriptionId.value = SimUtils.defaultSubscriptionId(app)
@@ -138,8 +149,15 @@ class NewMessageViewModel(
     }
 
     fun setBody(value: String) {
+        if (_body.value == value) return
         _body.value = value
-        DraftStore.save(app, DRAFT_KEY, value)
+        // A draft write used to happen on every keystroke. Coalesce a burst of
+        // typing into one write; the last edit is flushed when the screen goes.
+        draftSaveJob?.cancel()
+        draftSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(DRAFT_SAVE_DEBOUNCE_MS)
+            DraftStore.save(app, DRAFT_KEY, value)
+        }
     }
 
     fun send(onSent: (List<String>) -> Unit) {
@@ -150,12 +168,15 @@ class NewMessageViewModel(
         viewModelScope.launch {
             try {
                 val subscriptionId = _subscriptionId.value
+                draftSaveJob?.cancel()
                 withContext(Dispatchers.IO) {
                     targets.forEach { target ->
                         repository.send(target.number, text, subscriptionId)
                     }
+                    // Clear after the debounced save can no longer resurrect it.
+                    DraftStore.clear(app, DRAFT_KEY)
                 }
-                DraftStore.clear(app, DRAFT_KEY)
+                sent = true
                 onSent(targets.map { it.number })
             } finally {
                 _sending.value = false
@@ -163,10 +184,24 @@ class NewMessageViewModel(
         }
     }
 
+    /**
+     * A keystroke typed in the last debounce window would otherwise be lost.
+     * [DraftStore.save] only mutates memory and schedules the disk write, so
+     * this is cheap even on the main thread.
+     */
+    override fun onCleared() {
+        draftSaveJob?.cancel()
+        if (!sent) DraftStore.save(app, DRAFT_KEY, _body.value)
+        super.onCleared()
+    }
+
     private companion object {
         const val DRAFT_KEY = "__new_message__"
 
         /** How long a keystroke waits before the contact search runs. */
         const val TYPING_DEBOUNCE_MS = 150L
+
+        /** How long typing pauses before a draft is written. */
+        const val DRAFT_SAVE_DEBOUNCE_MS = 400L
     }
 }

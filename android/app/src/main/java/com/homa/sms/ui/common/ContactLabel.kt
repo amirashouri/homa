@@ -2,7 +2,8 @@ package com.homa.sms.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,24 @@ import com.homa.sms.util.ContactUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/**
+ * The contacts revision collected once by the app shell.
+ *
+ * Every row that shows a name or photo used to collect
+ * [ContactUtils.contactChanges] itself, so one contact edit woke O(rows)
+ * collectors at the same time. A screen-level provider gives them all the same
+ * value with a single subscription; a null default keeps a standalone preview
+ * or test working without the shell.
+ */
+val LocalContactsVersion = compositionLocalOf<Long?> { null }
+
+@Composable
+fun rememberContactsVersion(): Long {
+    LocalContactsVersion.current?.let { return it }
+    val version by ContactUtils.contactChanges.collectAsStateWithLifecycle()
+    return version
+}
 
 /**
  * The name to show for a sender address, or the address itself when it is not
@@ -27,7 +46,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberContactLabel(address: String): String {
     val context = LocalContext.current
-    val contactsVersion by ContactUtils.contactChanges.collectAsState()
+    val contactsVersion = rememberContactsVersion()
     var label by remember(address) {
         mutableStateOf(ContactUtils.cachedDisplayName(address) ?: address)
     }

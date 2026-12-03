@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -66,7 +68,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,7 +77,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -108,6 +109,7 @@ import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.util.SmsEncoding
 import com.homa.sms.util.SmsSegmenter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -139,18 +141,19 @@ fun ThreadScreen(
     )
 
     val messages = viewModel.messages.collectAsLazyPagingItems()
-    val recipient by viewModel.recipient.collectAsState()
-    val threadFlags by viewModel.threadFlags.collectAsState()
-    val isSpam by viewModel.isSpam.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val firstUnreadTimestamp by viewModel.firstUnreadTimestamp.collectAsState()
-    val scheduled by viewModel.scheduled.collectAsState()
-    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
-    val failedMessage by viewModel.failedMessage.collectAsState()
-    val spamExplanation by viewModel.spamExplanation.collectAsState()
-    val spamRuleEditor by viewModel.spamRuleEditor.collectAsState()
-    val similarSenderOffer by viewModel.similarSenderOffer.collectAsState()
-    val enteringMessageId by viewModel.enteringMessageId.collectAsState()
+    val recipient by viewModel.recipient.collectAsStateWithLifecycle()
+    val threadFlags by viewModel.threadFlags.collectAsStateWithLifecycle()
+    val isSpam by viewModel.isSpam.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val firstUnreadTimestamp by viewModel.firstUnreadTimestamp.collectAsStateWithLifecycle()
+    val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
+    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsStateWithLifecycle()
+    val failedMessage by viewModel.failedMessage.collectAsStateWithLifecycle()
+    val spamExplanation by viewModel.spamExplanation.collectAsStateWithLifecycle()
+    val spamRuleEditor by viewModel.spamRuleEditor.collectAsStateWithLifecycle()
+    val similarSenderOffer by viewModel.similarSenderOffer.collectAsStateWithLifecycle()
+    val enteringMessageId by viewModel.enteringMessageId.collectAsStateWithLifecycle()
+    val sims by viewModel.sims.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -175,7 +178,9 @@ fun ThreadScreen(
     val spamRuleSavedLabel = stringResource(R.string.spam_rule_saved)
     val spamRuleDeletedLabel = stringResource(R.string.spam_rule_deleted)
 
-    var draft by remember { mutableStateOf("") }
+    // Owned by the composer: the screen only reads it inside callbacks and
+    // effects, so a keystroke does not invalidate the message list.
+    val draftState = rememberTextFieldState()
     var draftInitialized by remember { mutableStateOf(false) }
     var searchActive by remember { mutableStateOf(false) }
     var matchIndex by remember { mutableIntStateOf(0) }
@@ -194,9 +199,6 @@ fun ThreadScreen(
     var simMenuOpen by remember { mutableStateOf(false) }
 
     val recipientLabel = rememberContactLabel(recipient)
-    val analysis = remember(draft) { SmsSegmenter.analyze(draft) }
-    val latestDraft by rememberUpdatedState(draft)
-    val latestDraftInitialized by rememberUpdatedState(draftInitialized)
     val selectionMode = selection.isNotEmpty()
     val muted = threadFlags?.muted == true
     val blocked = threadFlags?.blocked == true
@@ -207,23 +209,28 @@ fun ThreadScreen(
 
     LaunchedEffect(recipient) {
         if (!draftInitialized && recipient.isNotBlank()) {
-            draft = initialDraft.ifBlank { DraftStore.load(context, recipient) }
+            draftState.setTextAndPlaceCursorAtEnd(
+                initialDraft.ifBlank { DraftStore.load(context, recipient) }
+            )
             draftInitialized = true
         }
     }
 
-    LaunchedEffect(draft, draftInitialized, recipient) {
-        if (draftInitialized && recipient.isNotBlank()) {
+    // Debounce draft writes by cancelling the previous delay; reading the text
+    // happens inside the coroutine, not in composition.
+    LaunchedEffect(draftInitialized, recipient) {
+        if (!draftInitialized || recipient.isBlank()) return@LaunchedEffect
+        snapshotFlow { draftState.text.toString() }.collectLatest { text ->
             delay(400)
-            DraftStore.save(context, recipient, draft)
+            DraftStore.save(context, recipient, text)
         }
     }
 
     DisposableEffect(recipient) {
         val address = recipient
         onDispose {
-            if (latestDraftInitialized && address.isNotBlank()) {
-                DraftStore.save(context, address, latestDraft)
+            if (draftInitialized && address.isNotBlank()) {
+                DraftStore.save(context, address, draftState.text.toString())
             }
         }
     }
@@ -234,19 +241,21 @@ fun ThreadScreen(
     }
 
     fun leave() {
-        if (recipient.isNotBlank()) DraftStore.save(context, recipient, draft)
+        if (recipient.isNotBlank()) {
+            DraftStore.save(context, recipient, draftState.text.toString())
+        }
         onBack()
     }
 
     fun sendDraft() {
-        val text = draft.trim()
+        val text = draftState.text.toString().trim()
         if (text.isEmpty() || recipient.isBlank()) return
         viewModel.send(text)
-        draft = ""
+        draftState.setTextAndPlaceCursorAtEnd("")
         DraftStore.clear(context, recipient)
     }
 
-    fun openSchedulePicker(body: String = draft) {
+    fun openSchedulePicker(body: String = draftState.text.toString()) {
         val text = body.trim()
         if (text.isEmpty() || recipient.isBlank()) return
         val now = Calendar.getInstance()
@@ -272,8 +281,8 @@ fun ThreadScreen(
                         } else {
                             viewModel.schedule(text, at) { scheduledOk ->
                                 if (scheduledOk) {
-                                    if (draft == body) {
-                                        draft = ""
+                                    if (draftState.text.toString() == body) {
+                                        draftState.setTextAndPlaceCursorAtEnd("")
                                         DraftStore.clear(context, recipient)
                                     }
                                     Toast.makeText(context, R.string.message_scheduled, Toast.LENGTH_SHORT).show()
@@ -550,9 +559,9 @@ fun ThreadScreen(
                                         showTimestamp = showTimestamp,
                                         highlightedQuery = searchQuery,
                                         selected = selection.containsKey(message.id),
-                                        simLabel = if (viewModel.sims.size > 1) {
+                                        simLabel = if (sims.size > 1) {
                                             message.subscriptionId?.let { id ->
-                                                viewModel.sims.firstOrNull {
+                                                sims.firstOrNull {
                                                     it.subscriptionId == id
                                                 }?.label
                                             }
@@ -637,10 +646,9 @@ fun ThreadScreen(
                     )
                 }
                 MessageComposerField(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    state = draftState,
                     onSend = { sendDraft() },
-                    sendEnabled = draft.isNotBlank() && recipient.isNotBlank(),
+                    sendEnabled = recipient.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -658,7 +666,9 @@ fun ThreadScreen(
                     maxLines = 4,
                     focusRequester = composerFocus,
                     trailingContent = {
-                        if (draft.isNotBlank()) {
+                        val draftText = draftState.text.toString()
+                        if (draftText.isNotBlank()) {
+                            val analysis = SmsSegmenter.analyze(draftText)
                             if (analysis.segments > 0) {
                                 val counterText = "${analysis.remaining}/${analysis.segments}" +
                                     if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
@@ -684,13 +694,13 @@ fun ThreadScreen(
                                 )
                             }
                         }
-                        if (viewModel.sims.size > 1) {
+                        if (sims.size > 1) {
                             Box {
                                 TextButton(
                                     onClick = { simMenuOpen = true },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                 ) {
-                                    val label = viewModel.sims.firstOrNull {
+                                    val label = sims.firstOrNull {
                                         it.subscriptionId == selectedSubscriptionId
                                     }?.label ?: stringResource(R.string.sim_slot)
                                     Text(
@@ -703,7 +713,7 @@ fun ThreadScreen(
                                     expanded = simMenuOpen,
                                     onDismissRequest = { simMenuOpen = false },
                                 ) {
-                                    viewModel.sims.forEach { sim ->
+                                    sims.forEach { sim ->
                                         DropdownMenuItem(
                                             text = { Text(sim.label) },
                                             onClick = {
@@ -864,11 +874,14 @@ fun ThreadScreen(
     if (emojiOpen) {
         EmojiPickerSheet(
             onDismiss = { emojiOpen = false },
-            onEmoji = { emoji -> draft += emoji },
+            onEmoji = { emoji ->
+                draftState.setTextAndPlaceCursorAtEnd(draftState.text.toString() + emoji)
+            },
         )
     }
 
     if (infoOpen) {
+        val analysis = SmsSegmenter.analyze(draftState.text.toString())
         MessageInfoDialog(analysis = analysis, onDismiss = { infoOpen = false })
     }
 
@@ -902,9 +915,9 @@ fun ThreadScreen(
             onEdit = { item: ScheduledMessageEntity ->
                 viewModel.cancelScheduled(item)
                 scheduledOpen = false
-                draft = item.body
+                draftState.setTextAndPlaceCursorAtEnd(item.body)
                 draftInitialized = true
-                DraftStore.save(context, recipient, draft)
+                DraftStore.save(context, recipient, item.body)
                 scope.launch {
                     delay(300)
                     openSchedulePicker(item.body)

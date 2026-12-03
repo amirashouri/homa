@@ -13,7 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +33,13 @@ import androidx.navigation.navArgument
 import com.homa.sms.data.LayoutMode
 import com.homa.sms.data.MessageSync
 import com.homa.sms.data.SettingsStore
+import com.homa.sms.ui.common.LocalContactsVersion
 import com.homa.sms.ui.common.pagePushEnter
 import com.homa.sms.ui.common.pagePushExit
 import com.homa.sms.ui.conversations.ArchivedScreen
 import com.homa.sms.ui.conversations.ConversationsScreen
 import com.homa.sms.ui.conversations.ImportProgressCard
+import com.homa.sms.util.ContactUtils
 import com.homa.sms.ui.newmessage.NewMessageScreen
 import com.homa.sms.ui.rules.FilterRulesScreen
 import com.homa.sms.ui.settings.AboutScreen
@@ -101,7 +103,7 @@ internal fun HomaApp(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
-    val settings by SettingsStore.get(context).settings.collectAsState()
+    val settings by SettingsStore.get(context).settings.collectAsStateWithLifecycle()
     val systemDirection = LocalLayoutDirection.current
     val systemDensity = LocalDensity.current
 
@@ -116,9 +118,13 @@ internal fun HomaApp(
         Density(systemDensity.density, systemDensity.fontScale * settings.fontScale)
     }
 
+    // One subscription for every row's name and photo; see LocalContactsVersion.
+    val contactsVersion by ContactUtils.contactChanges.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
         LocalLayoutDirection provides direction,
         LocalDensity provides scaledDensity,
+        LocalContactsVersion provides contactsVersion,
     ) {
         // Null unless the debug lab is installed; the screens then simply hide
         // the test-lab action.
@@ -158,7 +164,7 @@ internal fun HomaApp(
                 // which leaves every list empty until it commits. The banner sits
                 // above the graph, not inside one screen, so the wait is visible
                 // wherever the user is; it only exists while that pass runs.
-                val importProgress by MessageSync.importProgress.collectAsState()
+                val importProgress by MessageSync.importProgress.collectAsStateWithLifecycle()
                 importProgress?.let { progress ->
                     ImportProgressCard(
                         progress = progress,

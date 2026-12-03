@@ -7,6 +7,16 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * The columns the notification summary needs to order and filter candidates
+ * before it loads any message bodies.
+ */
+data class UnreadMessageHeader(
+    val id: Long,
+    val address: String,
+    val timestamp: Long,
+)
+
 @Dao
 interface MessageDao {
 
@@ -302,10 +312,15 @@ interface MessageDao {
      * cut the list down to a fixed number.
      */
     @Query(
-        "SELECT * FROM messages WHERE incoming = 1 AND isSpam = 0 AND read = 0 " +
+        "SELECT id, address, timestamp FROM messages " +
+            "WHERE incoming = 1 AND isSpam = 0 AND read = 0 " +
             "ORDER BY timestamp DESC, id DESC"
     )
-    suspend fun unreadInboxMessages(): List<MessageEntity>
+    suspend fun unreadInboxHeaders(): List<UnreadMessageHeader>
+
+    /** Full rows for [ids], used to build the notification summary's lines. */
+    @Query("SELECT * FROM messages WHERE id IN (:ids)")
+    suspend fun messagesByIds(ids: List<Long>): List<MessageEntity>
 
     @Query("SELECT DISTINCT address FROM messages WHERE isSpam = 0 ORDER BY timestamp DESC LIMIT 50")
     suspend fun recentInboxAddresses(): List<String>

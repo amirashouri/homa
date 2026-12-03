@@ -46,7 +46,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -93,7 +93,7 @@ fun ConversationsScreen(
 ) {
     val context = LocalContext.current
     val viewModel: ConversationsViewModel = viewModel()
-    val settings by SettingsStore.get(context).settings.collectAsState()
+    val settings by SettingsStore.get(context).settings.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(if (initialSpamTab) 1 else 0) }
     var searchActive by remember { mutableStateOf(initialSearch) }
     var showListMenu by remember { mutableStateOf(false) }
@@ -136,7 +136,7 @@ fun ConversationsScreen(
 
     // Paging snapshots do not see rows committed after their initial query if
     // that query and the import raced; reload both lists once a sync returns.
-    val syncGeneration by viewModel.syncGeneration.collectAsState()
+    val syncGeneration by viewModel.syncGeneration.collectAsStateWithLifecycle()
     LaunchedEffect(syncGeneration) {
         if (syncGeneration > 0) {
             inbox.refresh()
@@ -144,32 +144,32 @@ fun ConversationsScreen(
         }
     }
 
-    val isDefault by viewModel.isDefault.collectAsState()
-    val roleLost by viewModel.roleLost.collectAsState()
-    val refreshing by viewModel.refreshing.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val recentSearches by viewModel.recentSearches.collectAsState()
-    val inboxUnread by viewModel.inboxUnread.collectAsState()
-    val spamConversations by viewModel.spamConversations.collectAsState()
+    val isDefault by viewModel.isDefault.collectAsStateWithLifecycle()
+    val roleLost by viewModel.roleLost.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val inboxUnread by viewModel.inboxUnread.collectAsStateWithLifecycle()
+    val spamConversations by viewModel.spamConversations.collectAsStateWithLifecycle()
 
     // The digest is three aggregate queries over the spam rows; only subscribe
     // while the Spam tab is showing so a bulk import does not pay for them.
     val spamBlockedRecently by if (isSpamTab) {
-        viewModel.spamBlockedRecently.collectAsState()
+        viewModel.spamBlockedRecently.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(0) }
     }
     val spamBlockedTotal by if (isSpamTab) {
-        viewModel.spamBlockedTotal.collectAsState()
+        viewModel.spamBlockedTotal.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(0) }
     }
     val topSpamSenders by if (isSpamTab) {
-        viewModel.topSpamSenders.collectAsState()
+        viewModel.topSpamSenders.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(emptyList<SpamSenderRow>()) }
     }
-    val similarSenderOffer by viewModel.similarSenderOffer.collectAsState()
+    val similarSenderOffer by viewModel.similarSenderOffer.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

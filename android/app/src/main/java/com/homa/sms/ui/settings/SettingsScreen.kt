@@ -38,7 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +73,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
-    val settings by store.settings.collectAsState()
+    val settings by store.settings.collectAsStateWithLifecycle()
 
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var isDefault by remember { mutableStateOf(DefaultSms.isDefault(context)) }

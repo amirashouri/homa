@@ -5,7 +5,7 @@ Root: `/Users/amirreza/Desktop/homa/`
 Bundle IDs: `com.homa.sms` (Android + iOS host), `com.homa.sms.filter` (iOS extension)
 App Group: `group.com.homa.sms`
 
-**Progress: 93 / 113 checklist items complete** (Phases 1–7 delivered; Phase 8 is an improvement backlog, Phase 9 a performance audit) — last updated 2026-12-03
+**Progress: 101 / 113 checklist items complete** (Phases 1–7 delivered; Phase 8 is an improvement backlog, Phase 9 a performance audit) — last updated 2026-12-03
 
 Mark a task done by changing `- [ ]` to `- [x]` (and keep the in-app task tracker in sync).
 
@@ -296,14 +296,14 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 
 ### 9.2 Medium
 
-- [ ] **9.5 Bound the notification summary query** — `Notifications.refreshSummary` loads every unread inbox message (bodies included) on each allowed SMS and keeps five. Use a limited newest-N query for the lines and a count for the badge.
-- [ ] **9.6 Verdict-only Rust path** — `evaluate_sms`/`evaluate_sms_batch` build a `FilterExplanation` with cloned rule strings, and `first_compiled_match` uses `RegexSet::matches`, which allocates a `Box<[bool]>` per call and cannot early-exit. Add a verdict-only chain using `is_match`; keep the explanation for `explain_sms`.
-- [ ] **9.7 Precompute normalized sender patterns** — `sender_matches` normalizes each sender rule's pattern on every message, allocating a `String` per comparison. Normalize once into `CompiledRules`.
-- [ ] **9.8 Move SIM lookups off the main thread** — `ThreadViewModel` calls `SimUtils.active()` and `defaultSubscriptionId()` in its constructor, i.e. while the thread screen is being composed.
-- [ ] **9.9 Keep the composer draft out of the screen scope** — `ThreadScreen` holds `draft` at screen level, so every keystroke invalidates the whole screen. Let the text field own the value and expose only derived state.
-- [ ] **9.10 Collect state with lifecycle awareness** — replace `collectAsState()` with `collectAsStateWithLifecycle()` so Room flows and import progress stop delivering while the app is stopped.
-- [ ] **9.11 Collect the contacts flow once per screen** — `ContactLabel` and `ContactAvatar` each collect `ContactUtils.contactChanges` per row, so one contact edit fans out O(rows) lookups and photo decodes. Collect once and pass the version down.
-- [ ] **9.12 Move the new-message draft off the main thread** — `NewMessageViewModel` reads the draft in its constructor and saves on every keystroke. Load on IO and debounce the save.
+- [x] **9.5 Bound the notification summary query** — the summary now reads `unreadInboxHeaders()` (id/address/timestamp only) to filter acknowledgements and compute the badge, then loads full rows with `messagesByIds()` for at most `SUMMARY_LINES` messages, instead of deserializing every unread body on each allowed SMS.
+- [x] **9.6 Verdict-only Rust path** — `evaluate_sms`/`evaluate_sms_batch` use a new `evaluate_verdict` chain built on `RegexSet::is_match` (early exit, no `Box<[bool]>` allocation) and no `FilterExplanation` cloning; `explain_sms` keeps `evaluate_compiled`, and the parity tests confirm both chains agree.
+- [x] **9.7 Precompute normalized sender patterns** — `CompiledRules` stores the normalized whitelist/blacklist sender patterns alongside the parsed config, and `first_sender_match` zips rules with them, so a batch or rescore no longer re-normalizes every sender rule per message.
+- [x] **9.8 Move SIM lookups off the main thread** — `ThreadViewModel` exposes `sims` as a `StateFlow` filled on `Dispatchers.IO` in `init`, seeds `selectedSubscriptionId` with `compareAndSet` so a user pick cannot be clobbered, and `ThreadScreen` collects it; the thread frame no longer binds to the phone process.
+- [x] **9.9 Keep the composer draft out of the screen scope** — `MessageComposerField` gained a caller-owned `TextFieldState` overload, and `ThreadScreen` passes a `rememberTextFieldState()`; the screen reads the draft only in callbacks and effects, debounces draft writes with `snapshotFlow` + `collectLatest`, and computes the SMS counter inside the composer slot.
+- [x] **9.10 Collect state with lifecycle awareness** — `collectAsState()` was replaced with `collectAsStateWithLifecycle()` in the app shell and every screen (`HomaApp`, conversations/archived, thread, new message, rules, settings, backup, blocked senders, main activity), so Room flows and import progress stop delivering while the app is stopped.
+- [x] **9.11 Collect the contacts flow once per screen** — `LocalContactsVersion` is provided once by `HomaApp`, and `rememberContactLabel`/`ContactAvatar` read `rememberContactsVersion()` (falling back to a local collection when no shell is present), so one contact edit no longer wakes a collector per row.
+- [x] **9.12 Move the new-message draft off the main thread** — `NewMessageViewModel` reads the saved draft on `Dispatchers.IO`, debounces `DraftStore.save` with a cancelled job (`DRAFT_SAVE_DEBOUNCE_MS = 400`), clears the draft inside the send's IO block, and flushes the last edit in `onCleared` unless the message was sent.
 
 ### 9.3 Low
 
@@ -322,6 +322,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
 7. Improvement backlog (`8.1`–`8.13`) → start at `8.4` unless a higher-priority bug appears
-8. Performance audit (`9.1`–`9.15`) → the `9.1` high batch first
+8. Performance audit (`9.1`–`9.15`) → high and medium batches done; `9.13`–`9.15` remain
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

@@ -3,6 +3,7 @@ package com.homa.sms.util
 import android.content.Context
 import android.content.SharedPreferences
 import com.homa.sms.data.MessageEntity
+import com.homa.sms.data.UnreadMessageHeader
 
 /**
  * Which messages the user has already been shown.
@@ -54,6 +55,16 @@ object NotificationAcks {
         messages: List<MessageEntity>,
         acks: Map<String, Long>,
     ): List<MessageEntity> = messages.filterNot { isAcknowledged(acks, it.address, it.timestamp) }
+
+    /**
+     * The same filter over the summary's light-weight headers, so deciding what
+     * to show does not require loading every unread body.
+     */
+    fun unacknowledgedHeaders(
+        headers: List<UnreadMessageHeader>,
+        acks: Map<String, Long>,
+    ): List<UnreadMessageHeader> =
+        headers.filterNot { isAcknowledged(acks, it.address, it.timestamp) }
 
     fun all(context: Context): Map<String, Long> {
         val prefs = prefs(context)

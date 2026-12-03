@@ -52,7 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,15 +110,15 @@ fun NewMessageScreen(
         },
     )
 
-    val selected by viewModel.selected.collectAsState()
-    val results by viewModel.results.collectAsState()
-    val loaded by viewModel.loaded.collectAsState()
-    val query by viewModel.query.collectAsState()
-    val body by viewModel.body.collectAsState()
-    val sending by viewModel.sending.collectAsState()
-    val sims by viewModel.sims.collectAsState()
-    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsState()
-    val existingConversation by viewModel.existingConversation.collectAsState()
+    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val results by viewModel.results.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val body by viewModel.body.collectAsStateWithLifecycle()
+    val sending by viewModel.sending.collectAsStateWithLifecycle()
+    val sims by viewModel.sims.collectAsStateWithLifecycle()
+    val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsStateWithLifecycle()
+    val existingConversation by viewModel.existingConversation.collectAsStateWithLifecycle()
     val typedNumber = query.trim().takeIf { it.any(Char::isDigit) }
 
     // The contacts provider returns nothing without READ_CONTACTS, so the page

@@ -202,8 +202,11 @@ object Notifications {
         // Dismissed conversations are still unread in the inbox, but they are
         // not news: the summary counts and lists only messages the user has not
         // already swiped away. A newer message brings its conversation back.
-        val unread = NotificationAcks.unacknowledged(
-            dao.unreadInboxMessages(),
+        // Read the header columns first: the bodies are only needed for the
+        // handful of lines actually shown, and loading every unread body on
+        // each allowed SMS was pure waste.
+        val unread = NotificationAcks.unacknowledgedHeaders(
+            dao.unreadInboxHeaders(),
             NotificationAcks.all(context),
         )
         if (unread.isEmpty()) {
@@ -219,7 +222,10 @@ object Notifications {
 
         val inboxStyle = NotificationCompat.InboxStyle()
             .setBigContentTitle(context.getString(R.string.notification_group_title))
-        unread.take(SUMMARY_LINES).forEach { message ->
+        val listed = unread.take(SUMMARY_LINES)
+        val bodies = dao.messagesByIds(listed.map { it.id }).associateBy { it.id }
+        listed.forEach { header ->
+            val message = bodies[header.id] ?: return@forEach
             val name = ContactUtils.displayName(context, message.address) ?: message.address
             inboxStyle.addLine(
                 "$name: ${message.body.replace('\n', ' ').take(120)}"

@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +46,9 @@ fun ContactAvatar(
 ) {
     val context = LocalContext.current
     // Re-read the photo when contacts change, so a contact added while the app
-    // is open gets its picture without a restart.
-    val contactsVersion by ContactUtils.contactChanges.collectAsState()
+    // is open gets its picture without a restart. The revision is collected
+    // once by the app shell instead of once per avatar.
+    val contactsVersion = rememberContactsVersion()
     var photo by remember(address) {
         mutableStateOf(ContactUtils.cachedPhoto(address)?.asImageBitmap())
     }

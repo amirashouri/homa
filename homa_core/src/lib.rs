@@ -167,6 +167,17 @@ struct CompiledRules {
     config: FilterConfig,
     whitelist: RegexSet,
     blacklist: RegexSet,
+    /// `config.whitelist_senders` patterns, already normalized, same order.
+    whitelist_sender_patterns: Vec<String>,
+    /// `config.blacklist_senders` patterns, already normalized, same order.
+    blacklist_sender_patterns: Vec<String>,
+}
+
+fn normalized_patterns(rules: &[SenderRule]) -> Vec<String> {
+    rules
+        .iter()
+        .map(|rule| normalize_persian(&rule.pattern))
+        .collect()
 }
 
 /// Hash used for a missing rules file, so creating the file recompiles.
@@ -217,6 +228,8 @@ fn load_compiled_rules(config_path: &str) -> Result<Arc<CompiledRules>, FilterEr
     let rules = Arc::new(CompiledRules {
         whitelist: compile_content_set(&config.whitelist_content)?,
         blacklist: compile_content_set(&config.blacklist_content)?,
+        whitelist_sender_patterns: normalized_patterns(&config.whitelist_senders),
+        blacklist_sender_patterns: normalized_patterns(&config.blacklist_senders),
         config,
     });
 
@@ -232,13 +245,28 @@ fn load_compiled_rules(config_path: &str) -> Result<Arc<CompiledRules>, FilterEr
     Ok(rules)
 }
 
-fn sender_matches(rule: &SenderRule, normalized_sender: &str) -> bool {
-    let pattern = normalize_persian(&rule.pattern);
+fn sender_matches(rule: &SenderRule, pattern: &str, normalized_sender: &str) -> bool {
     match rule.match_type {
         SenderMatchType::Exact => normalized_sender == pattern,
-        SenderMatchType::Contains => normalized_sender.contains(&pattern),
-        SenderMatchType::StartsWith => normalized_sender.starts_with(&pattern),
+        SenderMatchType::Contains => normalized_sender.contains(pattern),
+        SenderMatchType::StartsWith => normalized_sender.starts_with(pattern),
     }
+}
+
+/// The first sender rule that matches, pairing each rule with its pattern.
+///
+/// Patterns are normalized once when the rules are compiled, so a batch or a
+/// history rescore does not re-normalize every rule for every message.
+fn first_sender_match<'a>(
+    rules: &'a [SenderRule],
+    normalized_patterns: &[String],
+    normalized_sender: &str,
+) -> Option<&'a SenderRule> {
+    rules
+        .iter()
+        .zip(normalized_patterns)
+        .find(|(rule, pattern)| sender_matches(rule, pattern, normalized_sender))
+        .map(|(rule, _)| rule)
 }
 
 // ---------------------------------------------------------------------------
@@ -433,7 +461,8 @@ pub fn evaluate_sms(
     sender: String,
     body: String,
 ) -> Result<FilterVerdict, FilterError> {
-    Ok(explain_sms(config_path, sender, body)?.verdict)
+    let rules = load_compiled_rules(&config_path)?;
+    Ok(evaluate_verdict(&rules, &sender, &body))
 }
 
 /// Classify many messages with one rules load and one FFI call.
@@ -449,7 +478,7 @@ pub fn evaluate_sms_batch(
     let rules = load_compiled_rules(&config_path)?;
     Ok(messages
         .iter()
-        .map(|message| evaluate_compiled(&rules, &message.sender, &message.body).verdict)
+        .map(|message| evaluate_verdict(&rules, &message.sender, &message.body))
         .collect())
 }
 
@@ -467,6 +496,59 @@ pub fn explain_sms(
     Ok(evaluate_compiled(&rules, &sender, &body))
 }
 
+/// Verdict-only priority chain.
+///
+/// [`evaluate_sms`] and [`evaluate_sms_batch`] never need the deciding rule, so
+/// they skip the [`FilterExplanation`] the sandbox uses. That avoids cloning a
+/// rule id/text per message, and `RegexSet::is_match` stops at the first hit
+/// instead of allocating a `Box<[bool]>` over every content rule. The order is
+/// kept identical to [`evaluate_compiled`], so live verdicts and the sandbox
+/// can never disagree.
+fn evaluate_verdict(rules: &CompiledRules, sender: &str, body: &str) -> FilterVerdict {
+    let config = &rules.config;
+    let normalized_sender = normalize_persian(sender);
+
+    // 1. Whitelist senders
+    if first_sender_match(
+        &config.whitelist_senders,
+        &rules.whitelist_sender_patterns,
+        &normalized_sender,
+    )
+    .is_some()
+    {
+        return FilterVerdict::Allow;
+    }
+
+    let normalized_body = normalize_persian(body);
+
+    // 2. Whitelist content (OTP / verification / transaction codes win)
+    if rules.whitelist.is_match(&normalized_body) {
+        return FilterVerdict::Allow;
+    }
+
+    // 3. Named senders and explicit sender blacklist
+    if config.block_all_named_senders && is_alphanumeric_sender(&normalized_sender) {
+        return FilterVerdict::Junk;
+    }
+    if first_sender_match(
+        &config.blacklist_senders,
+        &rules.blacklist_sender_patterns,
+        &normalized_sender,
+    )
+    .is_some()
+    {
+        return FilterVerdict::Junk;
+    }
+
+    // 4. Blacklist content
+    if rules.blacklist.is_match(&normalized_body) {
+        return FilterVerdict::Junk;
+    }
+
+    // 5. Fallback
+    FilterVerdict::Allow
+}
+
 /// The shared priority chain over already-loaded, compiled rules.
 fn evaluate_compiled(rules: &CompiledRules, sender: &str, body: &str) -> FilterExplanation {
     let config = &rules.config;
@@ -474,11 +556,11 @@ fn evaluate_compiled(rules: &CompiledRules, sender: &str, body: &str) -> FilterE
     let normalized_body = normalize_persian(body);
 
     // 1. Whitelist senders
-    if let Some(rule) = config
-        .whitelist_senders
-        .iter()
-        .find(|rule| sender_matches(rule, &normalized_sender))
-    {
+    if let Some(rule) = first_sender_match(
+        &config.whitelist_senders,
+        &rules.whitelist_sender_patterns,
+        &normalized_sender,
+    ) {
         return FilterExplanation {
             verdict: FilterVerdict::Allow,
             kind: RuleMatchKind::WhitelistSender,
@@ -506,11 +588,11 @@ fn evaluate_compiled(rules: &CompiledRules, sender: &str, body: &str) -> FilterE
             rule_text: None,
         };
     }
-    if let Some(rule) = config
-        .blacklist_senders
-        .iter()
-        .find(|rule| sender_matches(rule, &normalized_sender))
-    {
+    if let Some(rule) = first_sender_match(
+        &config.blacklist_senders,
+        &rules.blacklist_sender_patterns,
+        &normalized_sender,
+    ) {
         return FilterExplanation {
             verdict: FilterVerdict::Junk,
             kind: RuleMatchKind::BlacklistSender,

@@ -58,10 +58,14 @@ class ThreadViewModel(
     private val app = application
     private val repository = MessageRepository(application)
     private val rules = RulesRepository(application)
-    val sims: List<SimInfo> = SimUtils.active(application)
-    private val _selectedSubscriptionId = MutableStateFlow(
-        SimUtils.defaultSubscriptionId(application) ?: sims.firstOrNull()?.subscriptionId
-    )
+
+    // TelephonyManager binds to the phone process; asking it in the constructor
+    // stalls the frame that pushes this screen. The selector simply hides until
+    // the lookup lands (list empty), and sending falls back to the default SIM.
+    private val _sims = MutableStateFlow<List<SimInfo>>(emptyList())
+    val sims: StateFlow<List<SimInfo>> = _sims
+
+    private val _selectedSubscriptionId = MutableStateFlow<Int?>(null)
     val selectedSubscriptionId: StateFlow<Int?> = _selectedSubscriptionId
     private val threadId = MutableStateFlow(initialThreadId ?: 0L)
     private val _recipient = MutableStateFlow(initialAddress.orEmpty())
@@ -152,6 +156,15 @@ class ThreadViewModel(
             .cachedIn(viewModelScope)
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val sims = SimUtils.active(app)
+            _sims.value = sims
+            // Do not clobber a SIM the user already picked.
+            _selectedSubscriptionId.compareAndSet(
+                null,
+                SimUtils.defaultSubscriptionId(app) ?: sims.firstOrNull()?.subscriptionId,
+            )
+        }
         viewModelScope.launch {
             if (threadId.value <= 0 && _recipient.value.isNotBlank()) {
                 val resolved = repository.findThreadId(_recipient.value)

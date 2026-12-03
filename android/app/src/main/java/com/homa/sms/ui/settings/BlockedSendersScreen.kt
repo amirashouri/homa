@@ -25,7 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,10 +59,10 @@ import uniffi.homa_core.SenderRule
 @Composable
 fun BlockedSendersScreen(onBack: () -> Unit) {
     val viewModel: BlockedSendersViewModel = viewModel()
-    val blocked by viewModel.blocked.collectAsState()
-    val system by viewModel.systemBlocklist.collectAsState()
-    val importProgress by viewModel.systemImportProgress.collectAsState()
-    val importOutcome by viewModel.systemImport.collectAsState()
+    val blocked by viewModel.blocked.collectAsStateWithLifecycle()
+    val system by viewModel.systemBlocklist.collectAsStateWithLifecycle()
+    val importProgress by viewModel.systemImportProgress.collectAsStateWithLifecycle()
+    val importOutcome by viewModel.systemImport.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current

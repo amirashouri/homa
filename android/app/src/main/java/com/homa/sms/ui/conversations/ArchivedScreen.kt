@@ -20,7 +20,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,7 +48,7 @@ fun ArchivedScreen(
     val viewModel: ConversationsViewModel = viewModel()
     val archived = viewModel.archived.collectAsLazyPagingItems()
     val context = LocalContext.current
-    val settings by SettingsStore.get(context).settings.collectAsState()
+    val settings by SettingsStore.get(context).settings.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.undo)
