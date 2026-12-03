@@ -26,9 +26,11 @@ object Notifications {
     const val GROUP_KEY = "com.homa.sms.MESSAGES"
     const val ACTION_REPLY = "com.homa.sms.action.NOTIFICATION_REPLY"
     const val ACTION_MARK_READ = "com.homa.sms.action.NOTIFICATION_MARK_READ"
+    const val ACTION_COPY_CODE = "com.homa.sms.action.NOTIFICATION_COPY_CODE"
     const val ACTION_DISMISSED = "com.homa.sms.action.NOTIFICATION_DISMISSED"
     const val EXTRA_ADDRESS = "notificationAddress"
     const val EXTRA_UP_TO = "notificationAcknowledgedUpTo"
+    const val EXTRA_CODE = "notificationOtpCode"
     const val KEY_REPLY = "homaReply"
 
     private const val SUMMARY_ID = 1_000
@@ -129,7 +131,25 @@ object Notifications {
             flagsUpdate or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        // A one-time code is the reason the user opens the notification, so it
+        // gets its own action instead of a copy-everything + manual selection.
+        val copyCodeAction = OtpCode.from(history.lastOrNull()?.body ?: body)?.let { code ->
+            NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_edit,
+                context.getString(R.string.copy_code),
+                PendingIntent.getBroadcast(
+                    context,
+                    notificationId + 4,
+                    Intent(context, NotificationActionReceiver::class.java).apply {
+                        action = ACTION_COPY_CODE
+                        putExtra(EXTRA_CODE, code)
+                    },
+                    flagsUpdate or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            ).build()
+        }
+
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle(sender)
             .setContentText(history.lastOrNull()?.body ?: body)
@@ -154,13 +174,15 @@ object Notifications {
                     upTo = history.lastOrNull()?.timestamp ?: System.currentTimeMillis(),
                 ),
             )
-            .addAction(replyAction)
-            .addAction(
-                android.R.drawable.checkbox_on_background,
-                context.getString(R.string.mark_read),
-                markReadIntent,
-            )
-            .build()
+        // Copy first: it is the shortest path out of an OTP notification.
+        copyCodeAction?.let(builder::addAction)
+        builder.addAction(replyAction)
+        builder.addAction(
+            android.R.drawable.checkbox_on_background,
+            context.getString(R.string.mark_read),
+            markReadIntent,
+        )
+        val notification = builder.build()
 
         try {
             manager.notify(notificationId, notification)

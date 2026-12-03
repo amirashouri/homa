@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.homa.sms.data.MessageSync
+import com.homa.sms.data.RuleImpact
 import com.homa.sms.data.RulesRepository
+import com.homa.sms.data.ruleImpact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +30,29 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded
 
+    /**
+     * An edit that would re-score stored messages, waiting for confirmation.
+     * Nothing is written until the user accepts the impact.
+     */
+    private val _pendingChange = MutableStateFlow<PendingRuleChange?>(null)
+    val pendingChange: StateFlow<PendingRuleChange?> = _pendingChange
+
+    /** True while the impact counts are being computed off the main thread. */
+    private val _previewing = MutableStateFlow(false)
+    val previewing: StateFlow<Boolean> = _previewing
+
+    /**
+     * The rules that were in place before the latest committed edit, so the
+     * screen can offer an undo that also restores the message verdicts.
+     */
+    private val _undoConfig = MutableStateFlow<FilterConfig?>(null)
+    val undoConfig: StateFlow<FilterConfig?> = _undoConfig
+
     /** Serializes writes so rapid edits cannot land out of order. */
     private val saveMutex = Mutex()
+
+    /** Serializes edits so their impact previews see the latest rules. */
+    private val editMutex = Mutex()
 
     /** Completes once the file has been read; import/replace wait for it. */
     private val loadJob: Job = viewModelScope.launch(Dispatchers.IO) {
@@ -39,7 +62,7 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(transform: (FilterConfig) -> FilterConfig) {
-        apply(transform(_config.value))
+        review(transform)
     }
 
     fun addRule(target: RuleTarget, pattern: String, matchType: uniffi.homa_core.SenderMatchType) {
@@ -87,10 +110,66 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun confirmPendingChange() {
+        val pending = _pendingChange.value ?: return
+        _pendingChange.value = null
+        _undoConfig.value = _config.value
+        apply(pending.next)
+    }
+
+    fun cancelPendingChange() {
+        _pendingChange.value = null
+    }
+
+    /** Restores the rules from before the last committed edit and re-scores. */
+    fun undoLastChange() {
+        val previous = _undoConfig.value ?: return
+        _undoConfig.value = null
+        apply(previous)
+    }
+
+    /** Called when the undo snackbar expires without being used. */
+    fun clearUndo() {
+        _undoConfig.value = null
+    }
+
     fun exportJson(): String = repository.exportJson(_config.value)
 
     /** Throws [uniffi.homa_core.FilterException] when the text is not valid rules. */
     fun importJson(text: String): FilterConfig = repository.importJson(text)
+
+    /**
+     * Runs a manual edit through the impact preview: a change that would move
+     * stored messages asks first, everything else applies immediately. Both
+     * paths record the previous rules for undo.
+     *
+     * Edits are serialized and the transform is applied to the config of the
+     * moment it runs, so two quick taps cannot both start from the same stale
+     * snapshot and lose one of the changes.
+     */
+    private fun review(transform: (FilterConfig) -> FilterConfig) {
+        viewModelScope.launch {
+            editMutex.withLock {
+                if (!_loaded.value) return@withLock
+                val previous = _config.value
+                val next = transform(previous)
+                if (next == previous) return@withLock
+                val impact = try {
+                    _previewing.value = true
+                    runCatching { ruleImpact(getApplication(), previous, next) }
+                        .getOrDefault(RuleImpact(0, 0))
+                } finally {
+                    _previewing.value = false
+                }
+                if (impact.isEmpty) {
+                    _undoConfig.value = previous
+                    apply(next)
+                } else {
+                    _pendingChange.value = PendingRuleChange(next, impact)
+                }
+            }
+        }
+    }
 
     private fun apply(next: FilterConfig) {
         if (!_loaded.value) return
@@ -129,3 +208,9 @@ class RulesViewModel(app: Application) : AndroidViewModel(app) {
         private const val TAG = "RulesViewModel"
     }
 }
+
+/** A rules edit plus the message changes its preview counted. */
+data class PendingRuleChange(
+    val next: FilterConfig,
+    val impact: RuleImpact,
+)

@@ -77,6 +77,8 @@ fun ConversationRowItem(
     onTogglePin: (() -> Unit)? = null,
     onToggleMute: (() -> Unit)? = null,
     compact: Boolean = false,
+    /** Labels a spam conversation shown outside the Spam tab (search results). */
+    spamLabel: Boolean = false,
 ) {
     val openLabel = stringResource(R.string.open_conversation)
     val selectLabel = stringResource(R.string.select_conversation)
@@ -230,6 +232,14 @@ fun ConversationRowItem(
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (spamLabel) {
+                        Text(
+                            stringResource(R.string.tab_spam),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     if (conversation.pinned) {
                         Icon(
                             Icons.Default.PushPin,

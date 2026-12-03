@@ -48,6 +48,7 @@
     <string name="recent_searches">جستجوهای اخیر</string>
     <string name="no_results">گفتگویی پیدا نشد</string>
     <string name="clear_search">پاک کردن جستجو</string>
+    <string name="search_include_spam">شامل هرزنامه</string>
     <string name="unread">خوانده‌نشده</string>
     <string name="date_today">امروز</string>
     <string name="date_yesterday">دیروز</string>
@@ -111,6 +112,8 @@
     <string name="message_actions">عملیات پیام</string>
     <string name="message">پیام</string>
     <string name="copy">کپی</string>
+    <string name="copy_code">کپی کد</string>
+    <string name="code_copied">کد کپی شد</string>
     <string name="forward">بازفرست</string>
     <string name="share">اشتراک‌گذاری</string>
     <string name="star">ستاره</string>
@@ -119,6 +122,11 @@
     <string name="details">جزئیات</string>
     <string name="select">انتخاب</string>
     <string name="message_details">جزئیات پیام</string>
+    <string name="filter_decision">فیلتر</string>
+    <string name="filter_allowed">مجاز: %1$s</string>
+    <string name="filter_blocked">مسدود: %1$s</string>
+    <string name="filter_saved_contact">مجاز: مخاطب ذخیره‌شده</string>
+    <string name="filter_matched_rule">قانون مطابق</string>
     <string name="from">فرستنده</string>
     <string name="to">گیرنده</string>
     <string name="date">تاریخ</string>
@@ -331,6 +339,12 @@
     <string name="rules_export_failed">خروجی گرفتن از قوانین انجام نشد</string>
     <string name="rules_import_failed">ورود قوانین انجام نشد</string>
     <string name="rules_reapplied">قوانین ذخیره و پیام‌ها دوباره ارزیابی شدند</string>
+    <string name="rules_updated_undo">قوانین به‌روزرسانی شد</string>
+    <string name="rule_impact_title">این تغییر قانون اعمال شود؟</string>
+    <string name="rule_impact_body">نتیجهٔ فیلتر %1$d پیام ذخیره‌شده تغییر می‌کند.</string>
+    <string name="rule_impact_to_spam">%1$d پیام به هرزنامه منتقل می‌شود</string>
+    <string name="rule_impact_to_inbox">%1$d پیام به صندوق ورودی بازمی‌گردد</string>
+    <string name="rule_impact_confirm">اعمال</string>
     <string name="import_rules_title">ورود قوانین</string>
     <string name="import_rules_body">نحوهٔ اعمال قوانین واردشده را انتخاب کنید.</string>
     <string name="import_merge">ادغام با قوانین فعلی</string>

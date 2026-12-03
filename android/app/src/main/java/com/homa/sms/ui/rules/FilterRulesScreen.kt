@@ -31,17 +31,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.homa.sms.R
 import com.homa.sms.ui.common.SectionHeader
+import com.homa.sms.ui.common.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +85,9 @@ fun FilterRulesScreen(
     val viewModel: RulesViewModel = viewModel()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
+    val pendingChange by viewModel.pendingChange.collectAsStateWithLifecycle()
+    val undoConfig by viewModel.undoConfig.collectAsStateWithLifecycle()
+    val previewing by viewModel.previewing.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     // Map each list once per config change instead of rebuilding all four on
@@ -104,9 +111,20 @@ fun FilterRulesScreen(
     val exportFailedMessage = stringResource(R.string.rules_export_failed)
     val importFailedMessage = stringResource(R.string.rules_import_failed)
     val ruleCountMessage = stringResource(R.string.rules_reapplied)
+    val rulesUpdatedMessage = stringResource(R.string.rules_updated_undo)
+    val undoLabel = stringResource(R.string.undo)
 
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    // Every committed edit (with or without an impact prompt) can be undone,
+    // which restores the previous rules and re-scores the history again.
+    LaunchedEffect(undoConfig) {
+        if (undoConfig == null) return@LaunchedEffect
+        val result = snackbarHostState.showUndoSnackbar(rulesUpdatedMessage, undoLabel)
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoLastChange()
+        else viewModel.clearUndo()
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -150,69 +168,76 @@ fun FilterRulesScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.filter_rules)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.more_options),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.test_filter)) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSandbox()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.export_rules)) },
-                            onClick = {
-                                menuExpanded = false
-                                exportLauncher.launch("homa-rules.json")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_rules)) },
-                            onClick = {
-                                menuExpanded = false
-                                importLauncher.launch(
-                                    arrayOf(
-                                        "application/json",
-                                        "text/plain",
-                                        "application/octet-stream",
+            Column {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.filter_rules)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.more_options),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.test_filter)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenSandbox()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_rules)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    exportLauncher.launch("homa-rules.json")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.import_rules)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    importLauncher.launch(
+                                        arrayOf(
+                                            "application/json",
+                                            "text/plain",
+                                            "application/octet-stream",
+                                        )
                                     )
-                                )
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(R.string.reset_rules),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                confirmReset = true
-                            },
-                        )
-                    }
-                },
-            )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.reset_rules),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    confirmReset = true
+                                },
+                            )
+                        }
+                    },
+                )
+                // The preview reads the whole history; a thin bar is enough to
+                // show that a tap on Save is being worked on.
+                if (previewing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
         },
     ) { padding ->
         if (!loaded) {
@@ -366,7 +391,40 @@ fun FilterRulesScreen(
                 } else {
                     viewModel.editRule(request.target, editing.index, pattern, matchType)
                 }
-                notify(ruleCountMessage)
+                // The snackbar comes from the undo state, so a change that is
+                // still waiting for the impact prompt does not announce itself
+                // as saved.
+            },
+        )
+    }
+
+    pendingChange?.let { pending ->
+        val impact = pending.impact
+        AlertDialog(
+            onDismissRequest = viewModel::cancelPendingChange,
+            title = { Text(stringResource(R.string.rule_impact_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.rule_impact_body, impact.total))
+                    if (impact.toSpam > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.rule_impact_to_spam, impact.toSpam))
+                    }
+                    if (impact.toInbox > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.rule_impact_to_inbox, impact.toInbox))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmPendingChange) {
+                    Text(stringResource(R.string.rule_impact_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelPendingChange) {
+                    Text(stringResource(R.string.cancel))
+                }
             },
         )
     }

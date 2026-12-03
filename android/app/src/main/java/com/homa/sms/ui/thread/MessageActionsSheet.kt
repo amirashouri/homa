@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -27,6 +28,9 @@ import com.homa.sms.data.MessageEntity
 fun MessageActionsSheet(
     message: MessageEntity,
     onDismiss: () -> Unit,
+    /** Detected one-time code in [message], shown as a dedicated copy action. */
+    otpCode: String?,
+    onCopyCode: () -> Unit,
     onCopy: () -> Unit,
     onForward: () -> Unit,
     onShare: () -> Unit,
@@ -37,6 +41,13 @@ fun MessageActionsSheet(
     onBlock: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
+        if (otpCode != null) {
+            SheetAction(
+                icon = Icons.Default.Password,
+                label = stringResource(R.string.copy_code),
+                onClick = onCopyCode,
+            )
+        }
         SheetAction(
             icon = Icons.Default.ContentCopy,
             label = stringResource(R.string.copy),

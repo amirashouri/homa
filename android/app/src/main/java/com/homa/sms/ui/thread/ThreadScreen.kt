@@ -5,14 +5,9 @@ import android.app.DatePickerDialog
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.PersistableBundle
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.widget.Toast
@@ -82,7 +77,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -106,6 +100,8 @@ import com.homa.sms.ui.common.rememberContactLabel
 import com.homa.sms.ui.common.showUndoSnackbar
 import com.homa.sms.ui.conversations.BlockSimilarSendersDialog
 import com.homa.sms.ui.rules.RuleEditorDialog
+import com.homa.sms.util.OtpCode
+import com.homa.sms.util.SensitiveClipboard
 import com.homa.sms.util.SmsEncoding
 import com.homa.sms.util.SmsSegmenter
 import kotlinx.coroutines.delay
@@ -150,6 +146,7 @@ fun ThreadScreen(
     val selectedSubscriptionId by viewModel.selectedSubscriptionId.collectAsStateWithLifecycle()
     val failedMessage by viewModel.failedMessage.collectAsStateWithLifecycle()
     val spamExplanation by viewModel.spamExplanation.collectAsStateWithLifecycle()
+    val messageExplanation by viewModel.messageExplanation.collectAsStateWithLifecycle()
     val spamRuleEditor by viewModel.spamRuleEditor.collectAsStateWithLifecycle()
     val similarSenderOffer by viewModel.similarSenderOffer.collectAsStateWithLifecycle()
     val enteringMessageId by viewModel.enteringMessageId.collectAsStateWithLifecycle()
@@ -177,6 +174,7 @@ fun ThreadScreen(
     val movedInboxLabel = stringResource(R.string.conversation_moved_inbox)
     val spamRuleSavedLabel = stringResource(R.string.spam_rule_saved)
     val spamRuleDeletedLabel = stringResource(R.string.spam_rule_deleted)
+    val codeCopiedLabel = stringResource(R.string.code_copied)
 
     // Owned by the composer: the screen only reads it inside callbacks and
     // effects, so a keystroke does not invalidate the message list.
@@ -205,6 +203,14 @@ fun ThreadScreen(
 
     LaunchedEffect(searchQuery) {
         matchIndex = 0
+    }
+
+    // The details dialog asks the core why this message ended up where it did;
+    // the answer is only kept while the dialog is open.
+    LaunchedEffect(detailsMessage?.id) {
+        val message = detailsMessage
+        if (message == null) viewModel.clearMessageExplanation()
+        else viewModel.explainMessage(message)
     }
 
     LaunchedEffect(recipient) {
@@ -376,7 +382,7 @@ fun ThreadScreen(
                     title = { Text(stringResource(R.string.selected_count, selection.size)) },
                     actions = {
                         IconButton(onClick = {
-                            copyToClipboard(
+                            SensitiveClipboard.copy(
                                 context,
                                 selection.values.sortedBy { it.timestamp }
                                     .joinToString("\n") { it.body },
@@ -732,11 +738,18 @@ fun ThreadScreen(
     }
 
     actionMessage?.let { message ->
+        val otpCode = remember(message.id) { OtpCode.from(message.body) }
         MessageActionsSheet(
             message = message,
             onDismiss = { actionMessage = null },
+            otpCode = otpCode,
+            onCopyCode = {
+                otpCode?.let { SensitiveClipboard.copy(context, it, label = "code") }
+                actionMessage = null
+                scope.launch { snackbarHostState.showSnackbar(codeCopiedLabel) }
+            },
             onCopy = {
-                copyToClipboard(context, message.body)
+                SensitiveClipboard.copy(context, message.body)
                 actionMessage = null
             },
             onForward = {
@@ -773,6 +786,7 @@ fun ThreadScreen(
     detailsMessage?.let { message ->
         MessageDetailsDialog(
             message = message,
+            explanation = messageExplanation,
             onDismiss = { detailsMessage = null },
             onRetry = {
                 viewModel.retry(message)
@@ -1008,20 +1022,6 @@ private fun UnreadDivider() {
         )
         HorizontalDivider(Modifier.weight(1f))
     }
-}
-
-private fun copyToClipboard(context: Context, text: String) {
-    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("message", text)
-    // Message bodies routinely carry OTPs and bank balances. Mark the clip
-    // sensitive so Android 13+ hides its preview and the system does not index
-    // it into the clipboard history that other apps can read.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-    }
-    manager.setPrimaryClip(clip)
 }
 
 private fun shareText(context: Context, text: String) {

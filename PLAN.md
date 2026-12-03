@@ -5,7 +5,7 @@ Root: `/Users/amirreza/Desktop/homa/`
 Bundle IDs: `com.homa.sms` (Android + iOS host), `com.homa.sms.filter` (iOS extension)
 App Group: `group.com.homa.sms`
 
-**Progress: 101 / 113 checklist items complete** (Phases 1–7 delivered; Phase 8 is an improvement backlog, Phase 9 a performance audit) — last updated 2026-12-03
+**Progress: 105 / 115 checklist items complete** (Phases 1–7 delivered; Phase 8 is an improvement backlog, Phase 9 a performance audit) — last updated 2026-12-03
 
 Mark a task done by changing `- [ ]` to `- [x]` (and keep the in-app task tracker in sync).
 
@@ -271,12 +271,14 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 - [ ] **8.5 iOS Persian localization** — `project.pbxproj` already lists `fa` in `knownRegions`, but there are no `.strings`/`.xcstrings` files, so the host UI is English-only. Add a String Catalog and localize the hardcoded SwiftUI strings, and optionally the display name.
 - [ ] **8.6 iOS sandbox and rule portability** — show `FilterExplanation` in `TestFilterView`, and add rules export/import/merge and reset using the existing `exportRulesJson` / `importRulesJson` / `mergeConfigs` bindings.
 - [ ] **8.7 Notification summary: mark all read** — add a summary action that marks inbox messages read and refreshes the grouped notification and widget (`Notifications.refreshSummary`, `NotificationActionReceiver`).
-- [ ] **8.8 Search across spam** — add an “Include spam” option while searching so false positives can be found from the Inbox tab; the pager already accepts `isSpam = null`.
+- [x] **8.8 Search across spam** — an “Include spam” switch appears under the tabs while an Inbox search has text. It widens the pager to `isSpam = null` (`conversationSpamScope`), so false positives are findable without leaving the Inbox, and those rows carry a Spam label (`ConversationRowItem.spamLabel`) so a result does not read as an inbox message. The Spam tab and the archive never widen, and an unfiltered Inbox still lists only inbox conversations.
 - [ ] **8.9 Saved-contact block/spam consistency** — `SmsClassifier` forces contacts to `ALLOW`, so “Block” and “Move to spam” on a saved contact do not stick across a rescore. Either hide/disable those actions with an explanation or persist an explicit manual override; do not break the contacts-always-win invariant.
-- [ ] **8.10 OTP quick-copy** — add a “Copy code” action to OTP notifications and bubbles, with careful Persian-digit and pattern detection.
+- [x] **8.10 OTP quick-copy** — `OtpCode` extracts a 4–8 digit code only when an OTP keyword (`رمز`, `کد`, `code`, `OTP` …) sits next to it, after normalizing Persian/Arabic-Indic digits, Arabic Kaf/Yeh and ZWNJ; tracking/reference numbers, discount codes, phone numbers and dates are rejected. The bubble action sheet gains “Copy code” only when a code is found, an allowed OTP notification gains a first-position copy action (`ACTION_COPY_CODE`), and both copy through `SensitiveClipboard` so the clip stays off the Android 13+ clipboard preview and history. `OtpCodeTest` covers the Persian, English, discount and false-positive cases.
 - [ ] **8.11 CI on push and pull requests** — the current workflows only run on tags. Add a `ci.yml` with `cargo fmt --check`, `cargo clippy`, `cargo test`, `bash -n scripts` and `./gradlew testDebugUnitTest` (JDK 25), with Gradle and Rust caching.
 - [x] **8.12 Rust integration tests** — `homa_core/tests/` drives the public UniFFI surface: import/export/merge round-trips (including untouched on-disk files and idempotent normalized merges), batch-vs-single verdict parity across every decision branch, `explain_sms` vs `evaluate_sms` parity with the deciding rule, and cache invalidation through `save_config`, a newly created rules file and a deleted one. The `save_config` test pins the original size and mtime, so it only passes when the cache entry is really dropped.
 - [x] **8.13 Accessibility verification pass** — avatars are now decorative (`clearAndSetSemantics`) so the monogram is no longer read as a stray word; unread rows announce their state instead of relying on the colour dot; swipe-only archive/delete are mirrored as TalkBack custom actions (labelled `Archive`/`Unarchive`/`Delete`, and absent when swiping is disabled); the spam explanation title is a heading. Compose tests assert those labels and the 200% font-scale layout (the row must grow past its minimum height, and every spam-card button must stay displayed), and `./gradlew :app:lintDebug` reports no accessibility-category issues.
+- [x] **8.14 Rule change impact preview and undo** — `ruleImpact` evaluates the current rules and a candidate written to a scratch file over every mirrored incoming message (chunked `evaluate_sms_batch`, saved contacts skipped because contacts always win) and counts the flips. Manual edits in the rules screen now go through `RulesViewModel.review`: a change that moves stored messages asks first with the “N to Spam / N to Inbox” breakdown, a harmless one applies immediately, and either way the screen offers an undo that restores the previous rules and re-scores. Reset, import and merge keep their own explicit confirmation dialogs and bypass the preview.
+- [x] **8.15 Explain allowed messages** — the message details dialog now shows the filter decision for incoming messages: “Allowed: <step>” or “Blocked: <step>” with the matching rule template, or “Allowed: saved contact” when contact-wins short-circuits the engine. `ThreadViewModel.explainMessage` runs `explain_sms` on IO while the dialog is open and clears the answer when it closes, so a message that was allowed only because no rule matched is distinguishable from one an explicit keyword rule allowed.
 
 ---
 
@@ -321,7 +323,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 4. iOS app + extension (`5.1`–`5.4`) → open `ios/` in Xcode
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
-7. Improvement backlog (`8.1`–`8.13`) → start at `8.4` unless a higher-priority bug appears
+7. Improvement backlog (`8.1`–`8.15`) → start at `8.4` unless a higher-priority bug appears
 8. Performance audit (`9.1`–`9.15`) → high and medium batches done; `9.13`–`9.15` remain
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

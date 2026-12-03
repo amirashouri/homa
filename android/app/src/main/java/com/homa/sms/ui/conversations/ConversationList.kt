@@ -143,12 +143,15 @@ fun ConversationList(
                                 onLongClick = { onToggleSelection(conversation) },
                                 onArchive = { onArchive(conversation) },
                                 onDelete = { onDelete(conversation) },
-                                onNotSpam = if (isSpamTab) {
+                                // A mixed search result holds both kinds of
+                                // conversation, so the spam actions follow the
+                                // row rather than the tab.
+                                onNotSpam = if (isSpamTab || conversation.isSpam) {
                                     { onNotSpam(conversation) }
                                 } else {
                                     null
                                 },
-                                onMarkAsSpam = if (!isSpamTab) {
+                                onMarkAsSpam = if (!isSpamTab && !conversation.isSpam) {
                                     { onMarkAsSpam(conversation) }
                                 } else {
                                     null
@@ -163,6 +166,10 @@ fun ConversationList(
                                 onTogglePin = { onTogglePin(conversation) },
                                 onToggleMute = { onToggleMute(conversation) },
                                 compact = compact,
+                                // A spam row can only reach this list through a
+                                // search with "Include spam"; mark it so the
+                                // result does not look like an inbox message.
+                                spamLabel = searching && !isSpamTab && conversation.isSpam,
                             )
                     }
                 }

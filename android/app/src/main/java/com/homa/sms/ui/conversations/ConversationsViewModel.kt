@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -64,6 +65,14 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private val appContext: Application = app
 
     private val query = MutableStateFlow("")
+
+    /**
+     * When set, an Inbox search also looks at spam, so a message that was
+     * filtered by mistake can be found without switching tabs. Off by default:
+     * searching normally should not resurface everything the rules blocked.
+     */
+    private val _includeSpamInSearch = MutableStateFlow(false)
+    val includeSpamInSearch: StateFlow<Boolean> = _includeSpamInSearch
 
     val inbox: Flow<PagingData<Conversation>> = pager(isSpam = false, archived = false)
     val spam: Flow<PagingData<Conversation>> = pager(isSpam = true, archived = false)
@@ -206,6 +215,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSearch() {
         query.value = ""
+    }
+
+    fun setIncludeSpamInSearch(include: Boolean) {
+        _includeSpamInSearch.value = include
     }
 
     // ---- Read state ---------------------------------------------------------
@@ -508,19 +521,24 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         isSpam: Boolean?,
         archived: Boolean,
     ): Flow<PagingData<Conversation>> =
-        query
-            // The conversation query scans every message body, so a keystroke
-            // must not start one. A blank query (the normal list) is immediate.
-            .debounce { search -> if (search.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+        combine(
+            query
+                // The conversation query scans every message body, so a
+                // keystroke must not start one. A blank query (the normal list)
+                // is immediate.
+                .debounce { search -> if (search.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+                .distinctUntilChanged(),
+            _includeSpamInSearch,
+        ) { search, includeSpam -> search to includeSpam }
             .distinctUntilChanged()
-            .flatMapLatest { search ->
+            .flatMapLatest { (search, includeSpam) ->
+                val scope = conversationSpamScope(isSpam, includeSpam, search)
                 Pager(
                     PagingConfig(pageSize = 30, initialLoadSize = 60, enablePlaceholders = false)
                 ) {
-                    messages.pagingConversations(isSpam, archived, search)
-                }.flow
+                    messages.pagingConversations(scope, archived, search)
+                }.flow.map { data -> data.mapPagingData { it.toConversation(scope) } }
             }
-            .map { data -> data.mapPagingData { it.toConversation(isSpam) } }
             .cachedIn(viewModelScope)
 
     companion object {
@@ -530,6 +548,19 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         private const val SPAM_DIGEST_TOP_SENDERS = 5
     }
 }
+
+/**
+ * The spam filter a conversation list should query.
+ *
+ * Only the Inbox widens to both tabs, and only for a real query with
+ * "Include spam" on: the Spam tab already is spam, the archive has its own
+ * screen, and an unfiltered Inbox must not list spam.
+ */
+internal fun conversationSpamScope(
+    isSpam: Boolean?,
+    includeSpamInSearch: Boolean,
+    search: String,
+): Boolean? = if (isSpam == false && includeSpamInSearch && search.isNotBlank()) null else isSpam
 
 private fun ConversationRow.toConversation(isSpam: Boolean?): Conversation =
     Conversation(

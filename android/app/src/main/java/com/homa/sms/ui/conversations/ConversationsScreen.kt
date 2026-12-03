@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,6 +132,7 @@ fun ConversationsScreen(
 
     val inbox = viewModel.inbox.collectAsLazyPagingItems()
     val spam = viewModel.spam.collectAsLazyPagingItems()
+    val includeSpamInSearch by viewModel.includeSpamInSearch.collectAsStateWithLifecycle()
     val conversations = if (selectedTab == 0) inbox else spam
     val isSpamTab = selectedTab == 1
 
@@ -360,6 +362,25 @@ fun ConversationsScreen(
                         )
                     },
                 )
+            }
+
+            // Only an Inbox search can look past the filter; the Spam tab is
+            // already spam, and the archive has its own screen.
+            if (searchActive && searchQuery.isNotBlank() && selectedTab == 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.search_include_spam),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(
+                        checked = includeSpamInSearch,
+                        onCheckedChange = viewModel::setIncludeSpamInSearch,
+                    )
+                }
             }
 
             PullToRefreshBox(

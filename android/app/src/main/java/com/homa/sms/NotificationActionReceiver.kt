@@ -4,17 +4,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.RemoteInput
 import com.homa.sms.data.MessageRepository
 import com.homa.sms.util.NotificationAcks
 import com.homa.sms.util.Notifications
+import com.homa.sms.util.SensitiveClipboard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Handles inline reply, mark-read and dismissal from message notifications.
+ * Handles inline reply, OTP copy, mark-read and dismissal from message
+ * notifications.
  *
  * A dismissal is not a read: it records that the user has seen those messages,
  * so the summary stops repeating them until a newer message arrives.
@@ -23,6 +26,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        if (action == Notifications.ACTION_COPY_CODE) {
+            val code = intent.getStringExtra(Notifications.EXTRA_CODE) ?: return
+            SensitiveClipboard.copy(context, code, label = "code")
+            Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+            return
+        }
         val address = intent.getStringExtra(Notifications.EXTRA_ADDRESS)
         if (action == Notifications.ACTION_DISMISSED) {
             val upTo = intent.getLongExtra(Notifications.EXTRA_UP_TO, System.currentTimeMillis())

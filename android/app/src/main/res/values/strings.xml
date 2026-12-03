@@ -48,6 +48,7 @@
     <string name="recent_searches">Recent searches</string>
     <string name="no_results">No matching conversations</string>
     <string name="clear_search">Clear search</string>
+    <string name="search_include_spam">Include spam</string>
     <string name="unread">Unread</string>
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>
@@ -111,6 +112,8 @@
     <string name="message_actions">Message actions</string>
     <string name="message">Message</string>
     <string name="copy">Copy</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied">Code copied</string>
     <string name="forward">Forward</string>
     <string name="share">Share</string>
     <string name="star">Star</string>
@@ -119,6 +122,11 @@
     <string name="details">Details</string>
     <string name="select">Select</string>
     <string name="message_details">Message details</string>
+    <string name="filter_decision">Filter</string>
+    <string name="filter_allowed">Allowed: %1$s</string>
+    <string name="filter_blocked">Blocked: %1$s</string>
+    <string name="filter_saved_contact">Allowed: saved contact</string>
+    <string name="filter_matched_rule">Matching rule</string>
     <string name="from">From</string>
     <string name="to">To</string>
     <string name="date">Date</string>
@@ -332,6 +340,12 @@
     <string name="rules_export_failed">Could not export rules</string>
     <string name="rules_import_failed">Could not import rules</string>
     <string name="rules_reapplied">Rules saved and messages re-evaluated</string>
+    <string name="rules_updated_undo">Rules updated</string>
+    <string name="rule_impact_title">Apply this rule change?</string>
+    <string name="rule_impact_body">It changes the filter result for %1$d stored messages.</string>
+    <string name="rule_impact_to_spam">%1$d move to Spam</string>
+    <string name="rule_impact_to_inbox">%1$d return to the Inbox</string>
+    <string name="rule_impact_confirm">Apply</string>
     <string name="import_rules_title">Import rules</string>
     <string name="import_rules_body">Choose how to apply the imported rules.</string>
     <string name="import_merge">Merge with current rules</string>

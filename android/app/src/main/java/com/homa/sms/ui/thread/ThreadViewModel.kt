@@ -99,6 +99,14 @@ class ThreadViewModel(
     private val _spamExplanation = MutableStateFlow<SpamExplanationState?>(null)
     val spamExplanation: StateFlow<SpamExplanationState?> = _spamExplanation
 
+    /**
+     * Why the core allowed or blocked the message whose details are open.
+     * Only incoming messages are filtered, so an outgoing message has none.
+     */
+    private val _messageExplanation = MutableStateFlow<MessageExplanation?>(null)
+    val messageExplanation: StateFlow<MessageExplanation?> = _messageExplanation
+    private var messageExplanationJob: Job? = null
+
     /** A rule opened from the explanation card, shown through [RuleEditorDialog]. */
     private val _spamRuleEditor = MutableStateFlow<EditableRule?>(null)
     val spamRuleEditor: StateFlow<EditableRule?> = _spamRuleEditor
@@ -447,6 +455,44 @@ class ThreadViewModel(
             // The user may have opened another conversation while this ran.
             if (_recipient.value == address) _spamExplanation.value = state
         }
+    }
+
+    /**
+     * Explains the verdict for one message, off the main thread: the core reads
+     * the rules file, and a saved contact is allowed before it ever runs, so
+     * that case is reported instead of a misleading fallback.
+     */
+    fun explainMessage(message: MessageEntity) {
+        messageExplanationJob?.cancel()
+        if (!message.incoming) {
+            _messageExplanation.value = null
+            return
+        }
+        messageExplanationJob = viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) {
+                val savedContact = runCatching {
+                    ContactUtils.isSavedContact(app, message.address)
+                }.getOrDefault(false)
+                val explanation = if (savedContact) {
+                    null
+                } else {
+                    runCatching {
+                        explainSms(
+                            ConfigPaths.configPath(app),
+                            message.address,
+                            message.body,
+                        )
+                    }.getOrNull()
+                }
+                MessageExplanation(message.id, explanation, savedContact)
+            }
+            _messageExplanation.value = state
+        }
+    }
+
+    fun clearMessageExplanation() {
+        messageExplanationJob?.cancel()
+        _messageExplanation.value = null
     }
 
     fun requestEditSpamRule() {
