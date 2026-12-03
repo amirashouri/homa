@@ -162,6 +162,7 @@
     <string name="contacts_permission_grant">اجازه به مخاطبان</string>
     <string name="send_to_number">ارسال به %1$s</string>
     <string name="emoji_picker">ایموجی</string>
+    <string name="show_keyboard">نمایش صفحه‌کلید</string>
     <string name="message_info">اطلاعات پیام</string>
     <string name="encoding">کدگذاری</string>
     <string name="encoding_gsm7">GSM-7</string>

@@ -163,6 +163,7 @@
     <string name="contacts_permission_grant">Allow contacts</string>
     <string name="send_to_number">Send to %1$s</string>
     <string name="emoji_picker">Emoji</string>
+    <string name="show_keyboard">Show keyboard</string>
     <string name="message_info">Message info</string>
     <string name="encoding">Encoding</string>
     <string name="encoding_gsm7">GSM-7</string>

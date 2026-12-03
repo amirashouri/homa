@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +81,7 @@ fun MessageComposerField(
     placeholder: String? = null,
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     // Multiline drafting: the keyboard's return key breaks the line instead of
     // sending, so a half-written message is never sent by accident. The pill's
@@ -99,6 +101,7 @@ fun MessageComposerField(
         placeholder = placeholder,
         maxLines = maxLines,
         focusRequester = focusRequester,
+        onFocusChange = onFocusChange,
         containerColor = containerColor,
         keyboardOptions = keyboardOptions,
         onImeAction = onImeAction,
@@ -127,6 +130,7 @@ fun MessageComposerField(
     placeholder: String? = null,
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
     onImeAction: (() -> Unit)? = null,
@@ -142,6 +146,7 @@ fun MessageComposerField(
         placeholder = placeholder,
         maxLines = maxLines,
         focusRequester = focusRequester,
+        onFocusChange = onFocusChange,
         containerColor = containerColor,
         keyboardOptions = keyboardOptions,
         onImeAction = onImeAction,
@@ -160,6 +165,7 @@ private fun ComposerFieldContent(
     placeholder: String? = null,
     maxLines: Int = 5,
     focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     // Multiline drafting: the keyboard's return key breaks the line instead of
     // sending, so a half-written message is never sent by accident. The pill's
@@ -201,11 +207,16 @@ private fun ComposerFieldContent(
             }
             BasicTextField(
                 state = state,
-                modifier = if (focusRequester != null) {
-                    Modifier.weight(1f).focusRequester(focusRequester)
-                } else {
-                    Modifier.weight(1f)
-                },
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (focusRequester != null) {
+                            Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .onFocusChanged { onFocusChange(it.isFocused) },
                 textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge)
                     .copy(color = colors.onSurface, textDirection = textDirection),
                 cursorBrush = SolidColor(colors.primary),

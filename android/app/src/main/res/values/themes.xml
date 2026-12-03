@@ -6,4 +6,38 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+
+    <!--
+      Theme for the embedded emoji grid (androidx EmojiPickerView).
+
+      The picker is a plain platform View, so it reads its header icons,
+      category titles, ripples and skin-tone popup from ?android:attr, not from
+      the Compose MaterialTheme. The app theme above is always the light
+      platform theme, even when Homa renders in dark mode, which left the grid
+      with dark grey icons and black section titles on a dark panel. The panel
+      picks one of these overlays at runtime and wraps the view in a
+      ContextThemeWrapper.
+
+      The colours mirror HomaLightColors/HomaDarkColors in ui/theme/Color.kt;
+      keep them in sync.
+    -->
+    <style name="Theme.Homa.EmojiPicker" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">#FF006A71</item>
+        <item name="android:textColorPrimary">#FF191C1C</item>
+        <item name="android:textColorSecondary">#FF3F4949</item>
+        <item name="android:colorControlNormal">@color/emoji_picker_header_icon</item>
+        <item name="android:colorControlActivated">#FF006A71</item>
+        <item name="android:colorButtonNormal">#FFE8EEEE</item>
+    </style>
+
+    <style name="Theme.Homa.EmojiPicker.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">#FF7ADBE1</item>
+        <item name="android:textColorPrimary">#FFE0E3E3</item>
+        <item name="android:textColorSecondary">#FFBEC9C9</item>
+        <item name="android:colorControlNormal">@color/emoji_picker_header_icon</item>
+        <item name="android:colorControlActivated">#FF7ADBE1</item>
+        <item name="android:colorButtonNormal">#FF272D2D</item>
+    </style>
 </resources>

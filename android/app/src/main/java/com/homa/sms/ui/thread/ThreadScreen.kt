@@ -18,11 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
@@ -78,7 +83,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -156,6 +163,8 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val composerFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     // The sent row is inserted below the current viewport while the list stays
     // anchored to the previous newest message, which leaves the new bubble behind
@@ -324,6 +333,14 @@ fun ThreadScreen(
 
     BackHandler(enabled = selectionMode) { selection.clear() }
     BackHandler(enabled = searchActive && !selectionMode) { closeSearch() }
+    // Composed last, so it wins while the emoji grid is open.
+    BackHandler(enabled = emojiOpen) { emojiOpen = false }
+
+    // Selection hides the composer, grid and all; closing the grid here keeps it
+    // from popping back up when the selection is cleared.
+    LaunchedEffect(selectionMode) {
+        if (selectionMode) emojiOpen = false
+    }
 
     fun goToMatch(delta: Int) {
         val count = messages.itemCount
@@ -662,88 +679,138 @@ fun ThreadScreen(
                         onDismiss = { dismissedFailureId = failed.id },
                     )
                 }
-                MessageComposerField(
-                    state = draftState,
-                    onSend = { sendDraft() },
-                    sendEnabled = recipient.isNotBlank(),
+                // Composer and emoji grid share the bottom slot the keyboard
+                // uses, as in the Android Messages app: the draft sits above
+                // the grid, and the grid takes the keyboard's place when open.
+                // Padding by max(nav bar, IME) keeps the stack clear of the
+                // system bars without counting the IME twice.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .navigationBarsPadding()
-                        .imePadding(),
-                    leadingContent = {
-                        IconButton(onClick = { emojiOpen = true }) {
-                            Icon(
-                                Icons.Default.EmojiEmotions,
-                                contentDescription = stringResource(R.string.emoji_picker),
-                            )
-                        }
-                    },
-                    placeholder = stringResource(R.string.type_message),
-                    maxLines = 4,
-                    focusRequester = composerFocus,
-                    trailingContent = {
-                        val draftText = draftState.text.toString()
-                        if (draftText.isNotBlank()) {
-                            val analysis = SmsSegmenter.analyze(draftText)
-                            if (analysis.segments > 0) {
-                                val counterText = "${analysis.remaining}/${analysis.segments}" +
-                                    if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
-                                TextButton(
-                                    onClick = { infoOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        counterText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars
+                                .only(WindowInsetsSides.Bottom)
+                                .union(WindowInsets.ime),
+                        ),
+                ) {
+                    MessageComposerField(
+                        state = draftState,
+                        onSend = { sendDraft() },
+                        sendEnabled = recipient.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        onFocusChange = { focused ->
+                            // Tapping the field while the grid is open asks for the
+                            // keyboard, so the grid has to make room for it.
+                            if (focused) emojiOpen = false
+                        },
+                        leadingContent = {
+                            IconButton(onClick = {
+                                if (emojiOpen) {
+                                    emojiOpen = false
+                                    // Back to typing: hand the space to the
+                                    // keyboard.
+                                    composerFocus.requestFocus()
+                                } else {
+                                    emojiOpen = true
+                                    keyboard?.hide()
+                                    focusManager.clearFocus()
                                 }
-                            }
-                            IconButton(
-                                onClick = { openSchedulePicker() },
-                            ) {
+                            }) {
                                 Icon(
-                                    Icons.Default.Schedule,
-                                    contentDescription = stringResource(R.string.schedule_message),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    imageVector = if (emojiOpen) {
+                                        Icons.Default.Keyboard
+                                    } else {
+                                        Icons.Default.EmojiEmotions
+                                    },
+                                    contentDescription = stringResource(
+                                        if (emojiOpen) {
+                                            R.string.show_keyboard
+                                        } else {
+                                            R.string.emoji_picker
+                                        },
+                                    ),
                                 )
                             }
-                        }
-                        if (sims.size > 1) {
-                            Box {
-                                TextButton(
-                                    onClick = { simMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                ) {
-                                    val label = sims.firstOrNull {
-                                        it.subscriptionId == selectedSubscriptionId
-                                    }?.label ?: stringResource(R.string.sim_slot)
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = simMenuOpen,
-                                    onDismissRequest = { simMenuOpen = false },
-                                ) {
-                                    sims.forEach { sim ->
-                                        DropdownMenuItem(
-                                            text = { Text(sim.label) },
-                                            onClick = {
-                                                viewModel.selectSubscription(sim.subscriptionId)
-                                                simMenuOpen = false
-                                            },
+                        },
+                        placeholder = stringResource(R.string.type_message),
+                        maxLines = 4,
+                        focusRequester = composerFocus,
+                        trailingContent = {
+                            val draftText = draftState.text.toString()
+                            if (draftText.isNotBlank()) {
+                                val analysis = SmsSegmenter.analyze(draftText)
+                                if (analysis.segments > 0) {
+                                    val counterText = "${analysis.remaining}/${analysis.segments}" +
+                                        if (analysis.encoding == SmsEncoding.UCS2) " · UCS-2" else ""
+                                    TextButton(
+                                        onClick = { infoOpen = true },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    ) {
+                                        Text(
+                                            counterText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
+                                IconButton(
+                                    onClick = { openSchedulePicker() },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Schedule,
+                                        contentDescription = stringResource(R.string.schedule_message),
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                        }
-                    },
-                )
+                            if (sims.size > 1) {
+                                Box {
+                                    TextButton(
+                                        onClick = { simMenuOpen = true },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    ) {
+                                        val label = sims.firstOrNull {
+                                            it.subscriptionId == selectedSubscriptionId
+                                        }?.label ?: stringResource(R.string.sim_slot)
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = simMenuOpen,
+                                        onDismissRequest = { simMenuOpen = false },
+                                    ) {
+                                        sims.forEach { sim ->
+                                            DropdownMenuItem(
+                                                text = { Text(sim.label) },
+                                                onClick = {
+                                                    viewModel.selectSubscription(sim.subscriptionId)
+                                                    simMenuOpen = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    // Takes the keyboard's place below the composer, so the
+                    // draft being edited stays visible above the grid.
+                    if (emojiOpen) {
+                        EmojiPickerPanel(
+                            onEmoji = { emoji ->
+                                draftState.setTextAndPlaceCursorAtEnd(
+                                    draftState.text.toString() + emoji,
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -892,15 +959,6 @@ fun ThreadScreen(
                 TextButton(onClick = { confirmDeleteSelected = false }) {
                     Text(stringResource(R.string.cancel))
                 }
-            },
-        )
-    }
-
-    if (emojiOpen) {
-        EmojiPickerSheet(
-            onDismiss = { emojiOpen = false },
-            onEmoji = { emoji ->
-                draftState.setTextAndPlaceCursorAtEnd(draftState.text.toString() + emoji)
             },
         )
     }

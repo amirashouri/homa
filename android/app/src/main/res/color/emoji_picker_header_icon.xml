@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tint for the emoji grid's category icons.
+
+  The library layout tints the icons with the AppCompat-only `app:tint`, which a
+  plain framework LayoutInflater ignores, so the grid falls back to each vector's
+  own android:tint="?android:attr/colorControlNormal" (see the two
+  Theme.Homa.EmojiPicker styles, which point that attribute here). The stateful
+  list still lets the selected category icon follow the accent colour and leaves
+  the others in the secondary text colour, the way the Messages picker shows it.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?android:attr/colorAccent" android:state_selected="true" />
+    <item android:color="?android:attr/textColorSecondary" />
+</selector>

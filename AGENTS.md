@@ -296,6 +296,16 @@ Toolchain notes:
   an empty full-width band above the pill that reads as an opaque card, so that
   page passes it as `inlineTrailingContent` instead; the thread composer keeps
   its counter/schedule/SIM row above the pill.
+- **The emoji grid is a platform View with its own theme.** The thread docks
+  `androidx.emoji2:emoji2-emojipicker`'s `EmojiPickerView` below the composer in
+  the keyboard slot, and `EmojiPickerPanel` picks one of the
+  `Theme.Homa.EmojiPicker` overlays for it. The activity still runs the light
+  `Theme.Homa` platform theme in dark mode, so without that wrapper the grid had
+  dark-grey icons and black section titles on a dark panel. The library layout's
+  `app:tint` is AppCompat-only and is ignored by the framework `LayoutInflater`;
+  the category icons get their selected colour through the stateful
+  `android:colorControlNormal` colour list instead, so do not "fix" it by
+  dropping the wrapper.
 - Swiping a conversation row is touch-only: `ConversationRowItem` mirrors the
   archive/delete actions as TalkBack custom actions and announces unread state,
   so keep those in sync when adding another swipe action. `ContactAvatar` is
