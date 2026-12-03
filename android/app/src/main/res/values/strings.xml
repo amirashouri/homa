@@ -289,6 +289,8 @@
 
     <string name="block_number">Block number</string>
     <string name="no_blocked_senders">No blocked senders</string>
+    <string name="search_blocked_senders">Search blocked senders</string>
+    <string name="no_blocked_senders_match">No blocked senders match your search</string>
     <string name="sender_unblocked">Sender unblocked</string>
     <string name="sender_blocked">Sender blocked</string>
     <string name="unblock">Unblock</string>
@@ -314,6 +316,8 @@
     <string name="blacklist_senders_hint">Always blocked unless whitelisted</string>
     <string name="whitelist_content_hint">Messages containing these are always allowed</string>
     <string name="blacklist_content_hint">Messages containing these are blocked. * matches any text.</string>
+    <string name="rules_show_all">Show all %1$d</string>
+    <string name="rules_show_less">Show less</string>
     <string name="rules_sandbox_hint">Not sure about a rule? Try it without sending anything.</string>
     <string name="open_filter_sandbox">Open filter sandbox</string>
     <string name="edit">Edit</string>

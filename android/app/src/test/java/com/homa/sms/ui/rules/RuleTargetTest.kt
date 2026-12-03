@@ -29,6 +29,9 @@ class RuleTargetTest {
             items.map { it.matchType },
         )
         assertEquals(listOf("رمز"), config().itemsFor(RuleTarget.WHITE_CONTENT).map { it.text })
+        // The stable id is what the lazy rules list keys rows by across reorders.
+        assertEquals(listOf("a", "b"), items.map { it.id })
+        assertEquals(listOf("c"), config().itemsFor(RuleTarget.WHITE_CONTENT).map { it.id })
     }
 
     @Test

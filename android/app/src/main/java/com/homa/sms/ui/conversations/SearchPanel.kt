@@ -1,5 +1,6 @@
 package com.homa.sms.ui.conversations
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ fun SearchTopBar(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onClose: () -> Unit,
+    @StringRes placeholder: Int = R.string.search_hint,
 ) {
     TopAppBar(
         title = {
@@ -43,7 +45,7 @@ fun SearchTopBar(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = stringResource(R.string.search_hint),
+                placeholder = stringResource(placeholder),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onImeAction = onSearch,

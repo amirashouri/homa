@@ -288,6 +288,8 @@
 
     <string name="block_number">مسدود کردن شماره</string>
     <string name="no_blocked_senders">فرستندهٔ مسدودی وجود ندارد</string>
+    <string name="search_blocked_senders">جستجوی فرستنده‌های مسدود</string>
+    <string name="no_blocked_senders_match">فرستندهٔ مسدودی با این جستجو پیدا نشد</string>
     <string name="sender_unblocked">مسدودی فرستنده برداشته شد</string>
     <string name="sender_blocked">فرستنده مسدود شد</string>
     <string name="unblock">رفع مسدودی</string>
@@ -313,6 +315,8 @@
     <string name="blacklist_senders_hint">همیشه مسدود مگر در لیست سفید</string>
     <string name="whitelist_content_hint">پیام‌های شامل اینها همیشه مجازند</string>
     <string name="blacklist_content_hint">پیام‌های شامل اینها مسدود می‌شوند. * هر متنی را مطابقت می‌دهد.</string>
+    <string name="rules_show_all">نمایش همهٔ %1$d</string>
+    <string name="rules_show_less">نمایش کمتر</string>
     <string name="rules_sandbox_hint">دربارهٔ یک قانون مطمئن نیستید؟ بدون ارسال چیزی امتحانش کنید.</string>
     <string name="open_filter_sandbox">باز کردن آزمایشگاه فیلتر</string>
     <string name="edit">ویرایش</string>

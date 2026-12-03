@@ -25,20 +25,22 @@ data class RuleItem(
     val index: Int,
     val text: String,
     val matchType: SenderMatchType? = null,
+    /** Stable rule id from the core, used as a list key across reorders. */
+    val id: String = "",
 )
 
 fun FilterConfig.itemsFor(target: RuleTarget): List<RuleItem> = when (target) {
     RuleTarget.WHITE_SENDER -> whitelistSenders.mapIndexed { index, rule ->
-        RuleItem(index, rule.pattern, rule.matchType)
+        RuleItem(index, rule.pattern, rule.matchType, rule.id)
     }
     RuleTarget.BLACK_SENDER -> blacklistSenders.mapIndexed { index, rule ->
-        RuleItem(index, rule.pattern, rule.matchType)
+        RuleItem(index, rule.pattern, rule.matchType, rule.id)
     }
     RuleTarget.WHITE_CONTENT -> whitelistContent.mapIndexed { index, rule ->
-        RuleItem(index, rule.template)
+        RuleItem(index, rule.template, id = rule.id)
     }
     RuleTarget.BLACK_CONTENT -> blacklistContent.mapIndexed { index, rule ->
-        RuleItem(index, rule.template)
+        RuleItem(index, rule.template, id = rule.id)
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.homa.sms.R
+import com.homa.sms.data.RuleText
 import com.homa.sms.ui.conversations.ImportProgressCard
+import com.homa.sms.ui.conversations.SearchTopBar
 import com.homa.sms.ui.rules.RuleEditorDialog
 import com.homa.sms.ui.rules.RuleItem
 import com.homa.sms.ui.rules.RuleTarget
@@ -63,6 +67,9 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var showEditor by remember { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val visibleBlocked = remember(blocked, query) { filterBlockedSenders(blocked, query) }
 
     val unblockedMessage = stringResource(R.string.sender_unblocked)
     val blockedMessage = stringResource(R.string.sender_blocked)
@@ -83,25 +90,46 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.blocked_senders)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showEditor = true }) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = stringResource(R.string.block_number),
-                        )
-                    }
-                },
-            )
+            if (searchActive) {
+                SearchTopBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onSearch = {},
+                    onClose = {
+                        searchActive = false
+                        query = ""
+                    },
+                    placeholder = R.string.search_blocked_senders,
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.blocked_senders)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                    },
+                    actions = {
+                        if (blocked.isNotEmpty()) {
+                            IconButton(onClick = { searchActive = true }) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = stringResource(R.string.search),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showEditor = true }) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = stringResource(R.string.block_number),
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
@@ -115,7 +143,7 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
                         countRes = R.string.import_system_blocks_count,
                     )
                 }
-            } else if (system.available && system.importable > 0) {
+            } else if (!searchActive && system.available && system.importable > 0) {
                 item(key = "system-blocklist") {
                     SystemBlocklistImportCard(
                         importable = system.importable,
@@ -138,23 +166,38 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
                     }
                 }
             } else {
-                item(key = "summary") {
-                    Text(
-                        stringResource(R.string.blocked_senders_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                if (!searchActive) {
+                    item(key = "summary") {
+                        Text(
+                            stringResource(R.string.blocked_senders_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
                 }
-                items(blocked, key = { it.id }) { rule ->
-                    BlockedRow(
-                        rule = rule,
-                        onUnblock = {
-                            viewModel.unblock(rule)
-                            scope.launch { snackbarHostState.showSnackbar(unblockedMessage) }
-                        },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (visibleBlocked.isEmpty()) {
+                    item(key = "no-match") {
+                        Text(
+                            stringResource(R.string.no_blocked_senders_match),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                        )
+                    }
+                } else {
+                    items(visibleBlocked, key = { it.id }) { rule ->
+                        BlockedRow(
+                            rule = rule,
+                            onUnblock = {
+                                viewModel.unblock(rule)
+                                scope.launch { snackbarHostState.showSnackbar(unblockedMessage) }
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
@@ -173,6 +216,16 @@ fun BlockedSendersScreen(onBack: () -> Unit) {
             },
         )
     }
+}
+
+/**
+ * Filters the block list with the same comparison form the core uses, so a
+ * Persian-digit or Arabic-variant query still finds the stored number.
+ */
+internal fun filterBlockedSenders(blocked: List<SenderRule>, query: String): List<SenderRule> {
+    val needle = RuleText.normalize(query)
+    if (needle.isEmpty()) return blocked
+    return blocked.filter { RuleText.normalize(it.pattern).contains(needle) }
 }
 
 /**
