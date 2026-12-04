@@ -10,9 +10,9 @@ import org.junit.runner.RunWith
  * Generates the app's Baseline Profile on a connected device.
  *
  * Run with `./gradlew :app:generateBaselineProfile`. The profile is written to
- * `app/src/main/generated/baselineProfiles/`, which the release build packages
- * so the first launch and first fast scroll are not spent JIT-compiling the
- * conversation list.
+ * `app/src/release/generated/baselineProfiles/` (`baseline-prof.txt` and
+ * `startup-prof.txt`), which the release build packages so the first launch and
+ * first fast scroll are not spent JIT-compiling the conversation list.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {

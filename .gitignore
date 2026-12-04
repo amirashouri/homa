@@ -19,8 +19,7 @@
 # Gradle / Android Studio
 /android/.gradle/
 /android/build/
-/android/app/build/
-/android/baselineprofile/build/
+/android/*/build/
 /android/.cxx/
 /android/.idea/
 /android/*.iml

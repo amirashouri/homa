@@ -83,6 +83,15 @@ android {
                 "proguard-rules.pro",
             )
         }
+
+        // Target of `:macrobenchmark`. Release-like so timings are meaningful,
+        // but debug-signed so it needs no release keystore; it is never
+        // published and only exists to be measured.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     buildFeatures {

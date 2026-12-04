@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Macrobenchmark profiles the app from the shell, which requires the target
+      process to be profileable. Only the `benchmark` build type merges this
+      file, so release APKs stay non-profileable.
+    -->
+    <application>
+        <profileable
+            android:shell="true"
+            tools:targetApi="q" />
+    </application>
+</manifest>

@@ -68,6 +68,7 @@ homa_core/                 Rust crate (cdylib + staticlib + lib)
   src/bin/uniffi-bindgen.rs
 android/                   Kotlin + Jetpack Compose app (com.homa.sms)
   baselineprofile/         Baseline Profile producer (com.android.test, runs on device)
+  macrobenchmark/          Startup + inbox-scroll macrobenchmarks (com.android.test, runs on device)
   app/src/release/generated/baselineProfiles/  generated profile rules (tracked)
   app/src/main/java/com/homa/sms/
     SmsReceiver.kt         SMS_DELIVER entry point → Rust → Room/Telephony
@@ -166,6 +167,13 @@ cd android && ./gradlew assembleDebug     # Java 25 JDK required
 
 # Regenerate the Baseline Profile (needs a connected device; drives the inbox)
 cd android && ./gradlew :app:generateBaselineProfile
+
+# Macrobenchmarks (need a connected device; the scroll test needs conversations)
+cd android && ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
+cd android && ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.homa.sms.macrobenchmark.StartupBenchmark
+# On an emulator the benchmark library refuses to run until told to:
+#   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
 # Verify an APK is 16 KB page-size compatible (Android 15+ devices, Play)
 ./scripts/check_16kb.sh android/app/build/outputs/apk/release/app-release.apk
@@ -389,6 +397,29 @@ Toolchain notes:
   `./gradlew :app:generateBaselineProfile` on a device and commit the files in
   `app/src/release/generated/baselineProfiles/`. Release builds package them;
   debug builds do not.
+- **Performance is measured by `:macrobenchmark`, not asserted in CI.**
+  `StartupBenchmark` reports cold-start `StartupTimingMetric`;
+  `InboxScrollBenchmark` reports `FrameTimingMetric` while flinging the inbox,
+  and `ThreadScrollBenchmark` the same after tapping the first conversation, so
+  both need a seeded device (SMS Lab from a debug build, or
+  `adb emu sms send` after granting Homa the SMS role). Two traps: the
+    connected test uninstalls the app afterwards, so the scroll setups re-grant
+  `ROLE_SMS` from the shell (`cmd role add-role-holder`) plus the notification
+  permission — without the role a fresh install cannot read the provider at all,
+  and without notifications the conversation screen's permission card pushes the
+  rows down. Seeded bodies must be ones the filter *allows* —
+  "تخفیف"-style ads land in the Spam tab, leaving the inbox too short to scroll;
+  and the thread test needs one conversation with enough messages to overflow
+  the screen. `FrameTimingMetric` fails with "Observed no renderthread slices"
+  when nothing redraws. Both run against the app's `benchmark` build type: a
+  release-like, R8-minified, debug-signed variant created only to be measured,
+  which never ships. Note that a connected run *uninstalls* the app when it
+  finishes — rules, settings and drafts live in app-private storage, so back
+  them up first if the device is a daily driver. `app/src/benchmark/AndroidManifest.xml` adds
+  `profileable` to that variant alone, so release and debug APKs stay
+  non-profileable. The benchmark test APK itself declares `INTERNET` (from
+  `benchmark-macro`'s localhost report server); the app under test still does
+  not, and the test module is never packaged into an app.
 - **Message fingerprints are `in|address|timestamp|body`.** The format is
   duplicated in `HomaDatabase.MIGRATION_1_2`; change both together or sync will
   duplicate history.
