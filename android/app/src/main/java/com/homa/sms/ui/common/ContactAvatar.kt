@@ -63,9 +63,11 @@ fun ContactAvatar(
     }
 
     val image = photo
-    val fallbackColor = HomaAvatarColors[
-        (label.hashCode() and Int.MAX_VALUE) % HomaAvatarColors.size
-    ]
+    // Both depend only on the label, which stays stable across recompositions.
+    val fallbackColor = remember(label) {
+        HomaAvatarColors[(label.hashCode() and Int.MAX_VALUE) % HomaAvatarColors.size]
+    }
+    val initials = remember(label) { AvatarInitials.of(label) }
 
     Box(
         modifier = Modifier
@@ -87,7 +89,7 @@ fun ContactAvatar(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    AvatarInitials.of(label),
+                    initials,
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                 )

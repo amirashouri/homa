@@ -3,17 +3,25 @@ package com.homa.sms.ui.common
 /** Initials shown in the avatar when a sender has no contact photo. */
 object AvatarInitials {
 
+    /**
+     * First letters of the first two words, scanned in one pass. This runs for
+     * every photo-less avatar on every recomposition, so it stays allocation
+     * and regex free (a `split(Regex(...))` here compiled a pattern per call).
+     */
     fun of(label: String): String {
-        val words = label.trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotEmpty() }
-        if (words.isEmpty()) return "?"
-        if (words.size == 1) {
-            return words[0].first().uppercaseChar().toString()
+        val initials = StringBuilder(2)
+        var inWord = false
+        for (char in label) {
+            if (char.isWhitespace()) {
+                inWord = false
+                continue
+            }
+            if (!inWord) {
+                initials.append(char.uppercaseChar())
+                if (initials.length == 2) break
+                inWord = true
+            }
         }
-        return buildString {
-            append(words[0].first().uppercaseChar())
-            append(words[1].first().uppercaseChar())
-        }
+        return if (initials.isEmpty()) "?" else initials.toString()
     }
 }

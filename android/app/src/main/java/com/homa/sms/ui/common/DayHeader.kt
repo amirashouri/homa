@@ -15,8 +15,11 @@ import androidx.compose.ui.unit.dp
 import com.homa.sms.R
 
 @Composable
-fun daySectionLabel(timestamp: Long): String =
-    when (val section = Formatters.daySection(timestamp)) {
+fun daySectionLabel(
+    timestamp: Long,
+    now: Long = System.currentTimeMillis(),
+): String =
+    when (val section = Formatters.daySection(timestamp, now)) {
         DaySection.Today -> stringResource(R.string.date_today)
         DaySection.Yesterday -> stringResource(R.string.date_yesterday)
         is DaySection.DateLabel -> section.text

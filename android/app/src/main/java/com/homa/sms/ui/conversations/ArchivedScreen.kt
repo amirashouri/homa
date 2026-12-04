@@ -35,6 +35,7 @@ import com.homa.sms.R
 import com.homa.sms.data.ListDensity
 import com.homa.sms.data.SettingsStore
 import com.homa.sms.ui.common.LoadErrorState
+import com.homa.sms.ui.common.rememberListNow
 import com.homa.sms.ui.common.showUndoSnackbar
 import kotlinx.coroutines.launch
 
@@ -100,6 +101,7 @@ fun ArchivedScreen(
                 }
 
                 else -> {
+                    val now = rememberListNow()
                     LazyColumn(Modifier.fillMaxWidth().fillMaxSize()) {
                         items(count = archived.itemCount) { index ->
                             val conversation = archived[index]
@@ -138,6 +140,7 @@ fun ArchivedScreen(
                                         viewModel.toggleMuted(conversation)
                                     },
                                     compact = settings.listDensity == ListDensity.COMPACT,
+                                    now = now,
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }

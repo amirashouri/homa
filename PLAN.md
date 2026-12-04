@@ -310,7 +310,7 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 ### 9.3 Low
 
 - [ ] **9.13 Rust micro-optimizations** — `normalize_persian` always allocates and runs the Unicode lowercase iterator (add an ASCII fast path / borrowed return for already-normalized text); `merge_configs` is O(n·m) with a `String` per comparison (use `HashSet` keys); `import_rules_json` parses twice through `serde_json::Value`; `has_literal` allocates; `load_compiled_rules`/`load_config` do redundant `stat` calls.
-- [ ] **9.14 UI micro-optimizations** — `AvatarInitials.of` compiles a `Regex` per recomposition; row date/day formatting recomputes `now`/`TimeZone` per row; `ConversationRowItem` rebuilds its accessibility actions per recomposition.
+- [x] **9.14 UI micro-optimizations** — `AvatarInitials.of` scans characters instead of compiling a `Regex`, and `ContactAvatar` remembers the monogram and fallback colour per label. Conversation lists hoist one clock via `rememberListNow()` (refreshed on each minute boundary) and pass it to `ConversationRowItem`, which remembers its date label, so rows no longer read `System.currentTimeMillis()` each; `Formatters` caches the default `TimeZone` (the JDK clones it on every `getDefault()`) and re-checks its id at most once a minute. The row's TalkBack archive/delete actions are built once per row behind `rememberUpdatedState`, so the fresh lambdas the list allocates on each recomposition no longer rebuild the action list.
 - [ ] **9.15 Data micro-optimizations** — `providerStats` issues two provider queries per sync; `deleteOrphans` full-scans messages after every sync; `findThreadIdBlocking` queries the provider per message (cache per address); offset paging over the `GROUP BY` conversation query re-runs the aggregation for every page (consider a keyset/`address`-cursor pager if histories grow).
 
 ---
@@ -324,6 +324,6 @@ ios/HomaCore.xcframework/{ios-arm64,ios-arm64_x86_64-simulator}
 5. Final verification (`6.1`–`6.2`)
 6. Android parity (`7.1`–`7.7`) → complete
 7. Improvement backlog (`8.1`–`8.15`) → start at `8.4` unless a higher-priority bug appears
-8. Performance audit (`9.1`–`9.15`) → high and medium batches done; `9.13`–`9.15` remain
+8. Performance audit (`9.1`–`9.15`) → `9.13`, `9.15` remain
 
 **Prerequisites:** Rust toolchain + `cargo-ndk`, Android SDK/NDK (macOS), Xcode (macOS) for the iOS targets.

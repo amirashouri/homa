@@ -32,7 +32,9 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +81,8 @@ fun ConversationRowItem(
     compact: Boolean = false,
     /** Labels a spam conversation shown outside the Spam tab (search results). */
     spamLabel: Boolean = false,
+    /** The list's shared clock; see [rememberListNow]. */
+    now: Long = System.currentTimeMillis(),
 ) {
     val openLabel = stringResource(R.string.open_conversation)
     val selectLabel = stringResource(R.string.select_conversation)
@@ -93,6 +97,42 @@ fun ConversationRowItem(
     val label = rememberContactLabel(conversation.address)
     val scope = rememberCoroutineScope()
     val archiveAction = onArchive ?: onUnarchive
+    val dateLabel = remember(conversation.timestamp, now) {
+        Formatters.listDate(conversation.timestamp, now)
+    }
+    // Swiping is touch-only and unavailable to TalkBack, so the same
+    // archive/delete actions are exposed in the accessibility action menu.
+    // Built once per row instead of once per recomposition. The list passes
+    // fresh lambdas on every parent recomposition, so keying on them would
+    // rebuild each time; the actions read the latest references through
+    // [rememberUpdatedState] instead.
+    val currentArchiveAction = rememberUpdatedState(archiveAction)
+    val currentDeleteAction = rememberUpdatedState(onDelete)
+    val swipeActions = remember(
+        archiveAction != null,
+        onDelete != null,
+        archiveActionLabel,
+        deleteActionLabel,
+    ) {
+        buildList {
+            if (archiveAction != null) {
+                add(
+                    CustomAccessibilityAction(archiveActionLabel) {
+                        currentArchiveAction.value?.invoke()
+                        true
+                    }
+                )
+            }
+            if (onDelete != null) {
+                add(
+                    CustomAccessibilityAction(deleteActionLabel) {
+                        currentDeleteAction.value?.invoke()
+                        true
+                    }
+                )
+            }
+        }
+    }
 
     Column {
         val dismissState = rememberSwipeToDismissBoxState()
@@ -161,27 +201,6 @@ fun ConversationRowItem(
                         // as text, announced with the row.
                         stateDescription = unreadLabel
                     }
-                    // Swiping is touch-only and unavailable to TalkBack, so the
-                    // same archive/delete actions are exposed in the
-                    // accessibility action menu.
-                    val swipeActions = buildList {
-                        archiveAction?.let { action ->
-                            add(
-                                CustomAccessibilityAction(archiveActionLabel) {
-                                    action()
-                                    true
-                                }
-                            )
-                        }
-                        onDelete?.let { action ->
-                            add(
-                                CustomAccessibilityAction(deleteActionLabel) {
-                                    action()
-                                    true
-                                }
-                            )
-                        }
-                    }
                     if (swipeActions.isNotEmpty()) {
                         customActions = swipeActions
                     }
@@ -226,7 +245,7 @@ fun ConversationRowItem(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    Formatters.listDate(conversation.timestamp),
+                    dateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

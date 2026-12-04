@@ -35,6 +35,7 @@ import com.homa.sms.ui.common.DayHeader
 import com.homa.sms.ui.common.Formatters
 import com.homa.sms.ui.common.LoadErrorState
 import com.homa.sms.ui.common.daySectionLabel
+import com.homa.sms.ui.common.rememberListNow
 import com.homa.sms.util.ContactUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -100,6 +101,7 @@ fun ConversationList(
 
         else -> {
             val listState = rememberLazyListState()
+            val now = rememberListNow()
             val firstUnreadAddress = remember(conversations.itemSnapshotList) {
                 conversations.itemSnapshotList.items.firstOrNull { it.unread }?.address
             }
@@ -124,7 +126,7 @@ fun ConversationList(
                             !Formatters.isSameDay(previous.timestamp, conversation.timestamp)
 
                         if (startsDay) {
-                            DayHeader(daySectionLabel(conversation.timestamp))
+                            DayHeader(daySectionLabel(conversation.timestamp, now))
                         }
                         if (conversation.address == firstUnreadAddress) {
                             UnreadHeader()
@@ -170,6 +172,7 @@ fun ConversationList(
                                 // search with "Include spam"; mark it so the
                                 // result does not look like an inbox message.
                                 spamLabel = searching && !isSpamTab && conversation.isSpam,
+                                now = now,
                             )
                     }
                 }

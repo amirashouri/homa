@@ -33,6 +33,31 @@ private class SimpleLruCache<K : Any, V : Any>(private val maxSize: Int) {
 
 object Formatters {
 
+    /**
+     * `TimeZone.getDefault()` clones the default zone on every call, so a list
+     * formatting hundreds of rows allocated a zone per row. Cache it and
+     * re-check the id at most once a minute so a zone change still lands.
+     */
+    private object DefaultZone {
+        private var zone: TimeZone = TimeZone.getDefault()
+        private var checkedMinute: Long = System.currentTimeMillis() / 60_000L
+
+        // Deliberately reads the wall clock rather than taking a timestamp:
+        // `isSameDay` is called with two message timestamps, and using one of
+        // those as the re-check bucket made every call look like a new minute
+        // and re-clone the zone.
+        @Synchronized
+        fun get(): TimeZone {
+            val minute = System.currentTimeMillis() / 60_000L
+            if (minute != checkedMinute) {
+                checkedMinute = minute
+                val fresh = TimeZone.getDefault()
+                if (fresh.id != zone.id) zone = fresh
+            }
+            return zone
+        }
+    }
+
     private val formatters = ConcurrentHashMap<String, ThreadLocal<SimpleDateFormat>>()
     private val listDateCache = SimpleLruCache<String, String>(256)
 
@@ -71,7 +96,7 @@ object Formatters {
         now: Long = System.currentTimeMillis(),
         locale: Locale = Locale.getDefault(),
     ): DaySection {
-        val tz = TimeZone.getDefault()
+        val tz = DefaultZone.get()
         val targetDay = (timestamp + tz.getOffset(timestamp)) / 86_400_000L
         val todayDay = (now + tz.getOffset(now)) / 86_400_000L
         val yesterdayDay = todayDay - 1L
@@ -84,7 +109,7 @@ object Formatters {
     }
 
     fun isSameDay(first: Long, second: Long): Boolean {
-        val tz = TimeZone.getDefault()
+        val tz = DefaultZone.get()
         val day1 = (first + tz.getOffset(first)) / 86_400_000L
         val day2 = (second + tz.getOffset(second)) / 86_400_000L
         return day1 == day2
